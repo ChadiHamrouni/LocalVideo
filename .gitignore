@@ -1,0 +1,76 @@
+# Dependencies and virtual environments
+node_modules/
+.venv/
+sidecar/.venv/
+sidecar/animator/.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Python tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build output (UI bundle, Electron packages)
+dist/
+dist-electron/
+release/
+out/
+*.tsbuildinfo
+
+# App data: projects, renders, caches and settings.json (holds API keys such as Tavily's)
+data/
+data-demo/
+
+# Downloaded models and tools (fetched or linked on first run)
+sidecar/models/
+sidecar/.tools/
+.cache/
+
+# Model weights, wherever they land (hundreds of MB; downloaded on first run, never committed)
+*.onnx
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+
+# Manim's LaTeX/SVG cache (written next to the worker on first equation)
+sidecar/animator/media/
+
+# Rendered and recorded media (demo films, screen recordings, narration, test clips): publish them
+# as release assets or links, not in the repo
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.mp3
+demo-recording/
+
+# Local developer scripts (recordings, screenshots, one-off checks)
+scripts/
+
+# AI assistant config and notes (local only)
+.claude/
+CLAUDE.md
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log
+
+# Eval results (local runs)
+sidecar/ai/evals/results/

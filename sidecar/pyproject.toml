@@ -1,0 +1,44 @@
+[project]
+name = "localreel-sidecar"
+version = "0.1.0"
+description = "LocalReel's Python services: speech (STT, TTS, music) and the AI service (LangChain director, critic and agent)."
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "numpy>=1.26",
+    "soundfile>=0.12",
+    "onnx-asr[cpu,hub]>=0.7",
+    "kokoro-onnx>=0.4.9",
+    "python-multipart>=0.0.9",
+    "pocket-tts>=4.0.1",
+    "langchain>=1.0",
+    "langchain-ollama>=1.0",
+    "langchain-openai>=1.0",
+    "ddgs>=9.16.1",
+    "trafilatura>=2.0",
+    "httpx>=0.28.1",
+    "jsonschema>=4.26.0",
+    "langchain-tavily>=0.2.18",
+    "yt-dlp>=2026.10.21",
+    "open-clip-torch>=4.2.2",
+    "transformers>=5.20.2",
+    "librosa>=0.11.0",
+]
+
+[tool.uv]
+package = false
+
+# CPU-only PyTorch comes from the PyTorch index; everything else from PyPI.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
