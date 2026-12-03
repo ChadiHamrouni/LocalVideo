@@ -12,21 +12,9 @@ On first launch the app installs its Python environment into `%APPDATA%\LocalRee
 
 ## How it works
 
-```mermaid
-flowchart LR
-  IN(["Prompt or chat message"]) --> AG["Assistant<br/>4B LLM, tool calling"]
-  AG --> PLAN["Plan<br/>brief · outline · template per scene<br/>schema-constrained JSON"]
-  PLAN --> MEDIA["Your media<br/>CLIP matches photos/clips to shots"]
-  PLAN --> VOICE["Narration<br/>TTS, checked by speech recognition"]
-  PLAN --> MUSIC["Music<br/>written in code, cut on the beat"]
-  MEDIA --> ED["Edit + render<br/>HTML templates → HyperFrames → ffmpeg"]
-  VOICE --> ED
-  MUSIC --> ED
-  ED --> REV["Review<br/>DOM check · OCR · CLIP · pixels<br/>vision model only on flagged frames"]
-  REV --> OUT(["MP4"])
-```
+![How LocalReel works: a prompt goes to the assistant, which builds a storyboard or a LangGraph film from templates, HyperFrames items, icons and your media; voice-over and music are added, every scene is reviewed, then rendered with HyperFrames and ffmpeg](docs/how-it-works.svg)
 
-The model never writes animation code or does timing math. It makes short, single-purpose choices (which kind of visual, which template, what words) that are validated in code and retried with the exact errors.
+A storyboard is a scene-by-scene video built from templates; a film is a fast music-cut montage of shots. Review findings go back to the assistant, which fixes only the scenes they name, and every edit gets its own frame check. The model never writes animation code or does timing math. It makes short, single-purpose choices (which kind of visual, which template, what words) that are validated in code and retried with the exact errors.
 
 | Small-model weakness | What compensates |
 |---|---|
@@ -73,8 +61,8 @@ Every model name and tuning value is in `localreel.config.json` (the installed a
 ## Extend
 
 - **Templates:** structure and rendering in `src/backend/catalog/blocks.ts` (Zod schema + HTML/CSS, deterministic CSS animation only); what the model is told about each one (description, kind, field meanings, example) in `sidecar/ai/prompts/templates.json`.
-- **Prompts and options:** every prompt is a `.md` file in `sidecar/ai/prompts`; the film narrators, structures and per-look pacing the model picks from are described in `film.json` and `looks.json`, validated when the service starts.
-- **Film narrators and structures:** described in `sidecar/ai/prompts/film.json`; the model picks one of each per film, so a new one needs no code.
+- **Prompts:** every prompt is a `.md` file in `sidecar/ai/prompts`.
+- **Film narrators, structures and pacing:** described in `sidecar/ai/prompts/film.json` and `looks.json`; the model picks one of each per film, so a new one needs no code. Both files are validated when the AI service starts, so a typo fails there.
 - **Agent tools:** `sidecar/ai/tools` (scenes, style, production, animation); routing evals with `uv run python app.py eval`.
 
 ## Credits
