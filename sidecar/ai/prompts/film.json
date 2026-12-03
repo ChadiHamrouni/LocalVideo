@@ -1,0 +1,90 @@
+{
+  "_note": "Film mode's creative options, each described for the model, which picks one narrator and one structure per film (agents/film/format.py); code applies the choice. Narrator voices are Pocket TTS voice ids (localreel.config.json speech.tts.pocket-tts.voices). Each structure's acts are told to the planner in order; their roles tell code how to cut them: lift (the act starts where the music lifts; it and every act after it), picture (the act must show something: these filler shots are added when the plan has none), slow (its longest clip cut may play in slow motion; later acts first), backdrop (the end card shows this act's picture), more_cuts (extra cuts of a shot go to these acts first). default: the act of a shot the model left without a valid one. Per-look pacing (cut length, accent transitions, slow-motion cuts, fast action) is in looks.json under film.",
+  "narrators": {
+    "deep-trailer": {
+      "means": "a deep, slow movie-trailer voice: drama, scale, power, a big reveal",
+      "voice": "jean",
+      "speed": 0.9,
+      "lines": "slow and dramatic like a movie-trailer narrator"
+    },
+    "warm-storyteller": {
+      "means": "a warm, calm storyteller: craft, places, people, things made with care",
+      "voice": "caro_davy",
+      "speed": 0.95,
+      "lines": "warm and calm, like a storyteller who loves the subject"
+    },
+    "soft-spoken": {
+      "means": "soft and close: intimate, gentle, beautiful or quiet subjects",
+      "voice": "alba",
+      "speed": 0.92,
+      "lines": "soft and close, in simple unhurried words"
+    },
+    "bright-energy": {
+      "means": "bright, expressive and quick: sport, games, fun, a launch full of energy",
+      "voice": "cosette",
+      "speed": 1.05,
+      "lines": "bright and punchy, in short bursts of excitement"
+    },
+    "documentary": {
+      "means": "a steady, clear documentary voice: facts, how something works, an explainer",
+      "voice": "bill_boerst",
+      "speed": 1.0,
+      "lines": "clear and steady like a documentary narrator"
+    }
+  },
+  "structures": {
+    "trailer": {
+      "means": "a movie trailer: mystery, details, the subject in action, then the big reveal",
+      "default": "details",
+      "acts": [
+        {"id": "tease", "what": "intrigue: glimpses of the subject, never the whole thing yet", "shots": "2"},
+        {"id": "details", "what": "close-ups of what makes it special", "shots": "2-3", "more_cuts": true},
+        {"id": "drive", "what": "the subject in action, in use, doing what it does best", "shots": "2-4", "more_cuts": true, "lift": true, "slow": true,
+         "picture": [{"photo": "the subject in action", "camera": "truck-left"}, {"photo": "close up of it at work", "camera": "handheld"}]},
+        {"id": "hero", "what": "the big full reveal just before the title", "shots": "1", "slow": true, "backdrop": true,
+         "picture": [{"photo": "the whole subject, hero view", "beats": 3}]}
+      ]
+    },
+    "showcase": {
+      "means": "a showcase: the subject right away, what it does or offers, it in use, one proud closing shot",
+      "default": "features",
+      "acts": [
+        {"id": "open", "what": "the subject shown whole, striking and clear", "shots": "1"},
+        {"id": "features", "what": "one thing it does or offers per shot, close up", "shots": "3-5", "more_cuts": true},
+        {"id": "in-use", "what": "it in use, doing what it does best", "shots": "2-3", "more_cuts": true, "lift": true, "slow": true,
+         "picture": [{"photo": "the subject in use", "camera": "truck-left"}, {"photo": "close up of it at work", "camera": "handheld"}]},
+        {"id": "finale", "what": "one last proud shot of the whole subject before the title", "shots": "1", "slow": true, "backdrop": true,
+         "picture": [{"photo": "the whole subject, hero view", "beats": 3}]}
+      ]
+    },
+    "montage": {
+      "means": "a mood piece: flowing moments, textures and light that build to one lasting image",
+      "default": "moments",
+      "acts": [
+        {"id": "moments", "what": "quiet moments and textures that set the mood", "shots": "2-4", "more_cuts": true},
+        {"id": "build", "what": "more movement and energy, the mood rising", "shots": "2-4", "more_cuts": true, "lift": true, "slow": true,
+         "picture": [{"photo": "the subject in motion", "camera": "truck-left"}]},
+        {"id": "closing", "what": "one lasting image that sums it up", "shots": "1", "slow": true, "backdrop": true,
+         "picture": [{"photo": "the whole subject, wide", "beats": 3}]}
+      ]
+    },
+    "story": {
+      "means": "a short story: how it was before, the moment it changes, how it is now",
+      "default": "turn",
+      "acts": [
+        {"id": "before", "what": "how things were before: the need or the problem", "shots": "2"},
+        {"id": "turn", "what": "the moment it changes: the subject arrives", "shots": "2-3", "more_cuts": true},
+        {"id": "after", "what": "life with it: the subject in use", "shots": "2-3", "more_cuts": true, "lift": true, "slow": true,
+         "picture": [{"photo": "the subject in use", "camera": "truck-left"}, {"photo": "close up of it at work", "camera": "handheld"}]},
+        {"id": "result", "what": "the result, shown whole, just before the title", "shots": "1", "slow": true, "backdrop": true,
+         "picture": [{"photo": "the whole subject, hero view", "beats": 3}]}
+      ]
+    }
+  },
+  "rhythm": {
+    "_note": "Cycles code walks through when it adds kinetic type or a collage (ids the renderer knows: context/vocab.py).",
+    "type_cards": ["stack", "slam", "outline", "glitch", "marquee"],
+    "few_photos": ["mask", "stack", "slam", "outline"],
+    "collage_layouts": ["triptych", "layers", "split", "mosaic"]
+  }
+}

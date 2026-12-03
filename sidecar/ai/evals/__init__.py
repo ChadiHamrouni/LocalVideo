@@ -1,1 +1,1 @@
-"""Evaluations of model behaviour (run: uv run python -m ai.evals.run)."""
+"""Evaluations of model behaviour (run: uv run python app.py eval, or eval-icons)."""

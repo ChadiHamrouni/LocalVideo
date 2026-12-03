@@ -1,5 +1,5 @@
 from ai.context.colors import COLOR_PRESETS, color_name, theme_from_color
-from ai.context.facts import claimed_numbers, prop_text, word_count
+from ai.context.helpers.text import claimed_numbers, prop_text, word_count
 
 
 def test_theme_from_named_color():
@@ -35,3 +35,16 @@ def test_prop_text_skips_code_icons_and_assets():
 
 def test_word_count():
     assert word_count("  Silence before   the roar. ") == 4
+
+
+def test_text_problems_catch_broken_visible_text():
+    from ai.context.helpers.text import text_problems
+
+    # Seen in real exports: emphasis markup shown literally, a word-swap line cut mid-sentence with a repeated word.
+    assert len(text_problems({"text": "took [768 seconds] before", "emphasis": "[415 seconds]"}, "make a video")) == 2
+    errs = text_problems({"prefix": "Six", "options": "of,six,lines", "suffix": "are audible in a"}, "x")
+    assert any("mid-sentence" in e for e in errs) and any("repeats" in e for e in errs)
+    # Not problems: a prefix that leads into rotating words, a finished line, brackets the user wrote themselves.
+    assert text_problems({"prefix": "Built for", "options": "teams,makers"}, "x") == []
+    assert text_problems({"headline": "Your dinner, ready in ten minutes."}, "x") == []
+    assert text_problems({"text": "Press [Enter] to start"}, "the key [Enter]") == []

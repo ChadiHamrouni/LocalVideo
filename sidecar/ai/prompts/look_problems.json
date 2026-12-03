@@ -1,0 +1,11 @@
+{
+  "_note": "What the editor's look (media/look.py) may name, and which of the agent's tools can fix each (a rewrite cannot fix a style; a new picture cannot fix words).",
+  "repeat": {"means": "looks like another scene (same picture or layout)", "tool": "change_picture (an unused picture) or change_template"},
+  "empty": {"means": "mostly empty: little on screen, lots of bare background", "tool": "change_template (a fuller visual) or change_picture"},
+  "unreadable": {"means": "the main words are too small, too faint or covered", "tool": "edit_scene (fewer, shorter words)"},
+  "dark": {"means": "too dark: the subject does not stand out from the background", "tool": "change_picture (a brighter picture) or a different frame"},
+  "cluttered": {"means": "too much at once, nothing leads the eye", "tool": "edit_scene (fewer words) or change_template (a simpler visual)"},
+  "dull": {"means": "static and plain: nothing striking to look at", "tool": "change_template (a livelier visual) or change_picture"},
+  "off_message": {"means": "the picture or words do not fit what this scene should say", "tool": "edit_scene (words that fit) or change_picture"},
+  "clashing": {"means": "colors or styles clash with the rest of the video", "tool": "change_template or change_picture"}
+}

@@ -3,7 +3,7 @@ import { api, type Project } from "../api";
 import { Button, fullDate, timeAgo } from "../components/ui";
 import { Icon } from "../components/icons";
 
-export function ProjectsPage({ open, newVideo }: { open: (id: string) => void; newVideo: () => void }) {
+export function ProjectsPage({ open }: { open: (id: string) => void }) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [err, setErr] = useState("");
   const [, tick] = useState(0);
@@ -22,20 +22,15 @@ export function ProjectsPage({ open, newVideo }: { open: (id: string) => void; n
           <h1>Projects</h1>
           <p className="muted">Your videos, most recently edited first.</p>
         </div>
-        <Button variant="primary" icon="plus" onClick={newVideo}>
-          New video
-        </Button>
       </div>
       {err && <p className="error-text">{err}</p>}
       {projects && projects.length === 0 && (
         <div className="card empty">
           <h3>No videos yet</h3>
           <p className="muted" style={{ marginTop: 6 }}>
-            Describe what you're launching and LocalReel writes, voices and renders it on your machine.
+            Start one with <b>New video</b> in the sidebar: describe it in your own words and LocalReel writes, voices and renders it on
+            your machine.
           </p>
-          <Button variant="primary" icon="plus" onClick={newVideo}>
-            Create your first video
-          </Button>
         </div>
       )}
       <div className="project-list">

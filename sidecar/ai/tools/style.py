@@ -8,19 +8,20 @@ from langchain_core.tools import tool
 
 from ..context.colors import COLOR_PRESETS, color_name, theme_from_color
 from ..core import node
-from ..core.jobs import log, progress
-from .base import ToolContext
+from ..core.jobs import progress
+from .helpers.base import ToolContext
 
 
 def tools(c: ToolContext) -> list:
-    pid, run, names, voices = c.pid, c.run, c.names, c.voices
-    scene_at, check_image, summary, _safe = c.scene_at, c.check_image, c.summary, c.safe
-    Template, Transition = c.Template, c.Transition  # noqa: N806 (per-run Literal types)
+    pid, run, voices = c.pid, c.run, c.voices
+    scene_at = c.scene_at
+    Transition = c.Transition  # noqa: N806 (a per-run Literal type)
 
     @tool
-    @_safe
     def set_colors(color: Annotated[str, f"a color name ({', '.join(COLOR_PRESETS)}) or a hex like #ff8800"]) -> str:
         """Change the video's color theme."""
+        if stop := run.scope.whole_video_allowed():
+            return stop
         t = theme_from_color(color)
         if not t:
             return f"Error: unknown color {color!r}. Use one of {', '.join(COLOR_PRESETS)} or a hex color."
@@ -31,36 +32,44 @@ def tools(c: ToolContext) -> list:
         return f"Colors changed to {color_name(t['primary'])} ({t['primary']}), with matching dark background and accents."
 
     @tool
-    @_safe
     def set_look(look: Literal["clean", "cinematic", "hype", "noir", "dreamy", "retro", "editorial"]) -> str:
         """Change the whole video's visual style: color grade, film overlays, headline typeface and music tempo."""
+        if stop := run.scope.whole_video_allowed():
+            return stop
         node.patch_project(pid, theme={"look": look})
         run.done.append(f"Changed the look to {look}")
         return f"Look is now {look}."
 
     @tool
-    @_safe
     def set_format(format: Literal["landscape", "vertical", "square"]) -> str:
         """Change the video's shape: landscape 16:9 (YouTube), vertical 9:16 (Shorts, Reels, TikTok) or square 1:1."""
+        if stop := run.scope.whole_video_allowed():
+            return stop
         aspect = {"landscape": "16:9", "vertical": "9:16", "square": "1:1"}[format]
         node.patch_project(pid, aspect=aspect)
         run.done.append(f"Changed the format to {format} ({aspect})")
         return f"Format is now {format} ({aspect})."
 
     @tool
-    @_safe
-    def set_music(on: Annotated[bool, "music on or off"], volume_percent: Annotated[Optional[int], "music volume 0-100, or omit"] = None) -> str:
-        """Turn the generated soundtrack on or off, or change its volume."""
+    def set_music(
+        on: Annotated[bool, "music on or off"],
+        volume_percent: Annotated[Optional[int], "music volume 0-100, or omit"] = None,
+        new_track: Annotated[bool, "true = switch to a different music track (another key and chords)"] = False,
+    ) -> str:
+        """Turn the generated soundtrack on or off, change its volume, or switch to a different track."""
         patch: dict = {"music": on}
         if volume_percent is not None:
             patch["musicVolume"] = max(0, min(100, volume_percent)) / 100
         r = node.save_settings({"render": patch})["render"]
         msg = f"Music on at {round(r['musicVolume'] * 100)}%" if r["music"] else "Turned the music off"
+        if new_track:
+            track = int(node.project(pid).get("musicVariant") or 0) + 1
+            node.patch_project(pid, musicVariant=track)
+            msg += f", switched to music track {track + 1}"
         run.done.append(msg)
         return msg + ". It applies to the next export."
 
     @tool
-    @_safe
     def set_voice(
         voice: Annotated[str, "voice name, or empty to keep the current voice"] = "",
         speed: Literal["same", "faster", "slower"] = "same",
@@ -86,7 +95,6 @@ def tools(c: ToolContext) -> list:
         return f"Voice is now {t2['voice']} at {t2['speed']}x; every line was re-recorded."
 
     @tool
-    @_safe
     def set_transition(style: Annotated[Transition, "blur dissolve, crossfade, dip to black, or zoom"], scene: Annotated[int, "scene number, or 0 for every scene"] = 0) -> str:
         """Change how scenes transition into each other."""
         p = node.project(pid)
@@ -98,7 +106,6 @@ def tools(c: ToolContext) -> list:
         return msg + "."
 
     @tool
-    @_safe
     def rename_project(name: Annotated[str, "the new project name"]) -> str:
         """Rename the project."""
         node.patch_project(pid, name=name.strip()[:80])

@@ -7,6 +7,8 @@ import { EditorPage } from "./pages/Editor";
 import { ModelsPage } from "./pages/Models";
 import { SettingsPage } from "./pages/Settings";
 import { JobDock } from "./components/JobDock";
+import { StatusBanner } from "./components/StatusBanner";
+import { Wordmark } from "./components/Wordmark";
 
 export type Route = { page: "projects" } | { page: "new" } | { page: "editor"; id: string } | { page: "models" } | { page: "settings" };
 
@@ -46,18 +48,6 @@ export function App() {
     return () => clearInterval(t);
   }, []);
 
-  // Status only appears when something needs attention.
-  const problem =
-    health === null
-      ? "The LocalReel backend isn't reachable. Start it with npm run dev."
-      : health && !health.ollama?.ok
-        ? "Ollama isn't running, so videos can't be planned. Start Ollama and this message will disappear."
-        : health && !health.ai?.ok
-          ? "The AI service isn't running, so writing, editing and the assistant are unavailable. Start it with npm run dev:ai."
-          : health && !health.sidecar?.ok
-            ? "The speech service isn't running, so voice-overs are unavailable."
-            : null;
-
   const nav = (page: Route["page"], label: string, icon: string) => (
     <button title={label} className={`nav-item${route.page === page || (page === "projects" && route.page === "editor") ? " active" : ""}`} onClick={() => go({ page } as Route)}>
       <Icon name={icon} size={18} />
@@ -69,10 +59,10 @@ export function App() {
     <div className={`shell${collapsed ? " collapsed" : ""}`}>
       <nav className="sidebar" aria-label="Main">
         <div className="brand">
-          <span className="brand-mark">
-            <Icon name="play" size={13} />
+          <img className="brand-mark" src="/logo.svg" alt="" />
+          <span className="nav-text">
+            <Wordmark />
           </span>
-          <span className="nav-text">LocalReel</span>
         </div>
         <button className="btn primary block new-btn" style={{ marginBottom: 14 }} onClick={() => go({ page: "new" })} title="New video">
           <Icon name="plus" size={18} />
@@ -88,13 +78,9 @@ export function App() {
         </button>
       </nav>
       <main className="main">
-        {problem && (
-          <div className="banner" role="status">
-            <Icon name="alert" size={17} />
-            {problem}
-          </div>
-        )}
-        {route.page === "projects" && <ProjectsPage open={(id) => go({ page: "editor", id })} newVideo={() => go({ page: "new" })} />}
+        {/* Status only appears when something needs attention. */}
+        <StatusBanner health={health} openModels={() => go({ page: "models" })} />
+        {route.page === "projects" && <ProjectsPage open={(id) => go({ page: "editor", id })} />}
         {route.page === "new" && <NewVideoPage created={(id) => go({ page: "editor", id })} />}
         {route.page === "editor" && <EditorPage id={route.id} events={events} back={() => go({ page: "projects" })} />}
         {route.page === "models" && <ModelsPage />}

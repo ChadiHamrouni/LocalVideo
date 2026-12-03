@@ -4,19 +4,26 @@ import fastifyStatic from "@fastify/static";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { DATA_DIR, HF_RUNTIME_FILE, projectDir } from "./paths.js";
-import { loadSettings, saveSettings, ROLE_IDS, ROLE_INFO, type RoleId } from "./settings.js";
+import { CACHE_DIR, DATA_DIR, HF_RUNTIME_FILE, UI_DIR, projectDir } from "./paths.js";
+import { loadSettings, saveSettings, ROLE_IDS, ROLE_INFO } from "./settings.js";
 import { listOllamaModels } from "./ollama.js";
-import { ai } from "./ai.js";
+import { ai, BriefOut } from "./ai.js";
 import { createProject, deleteProject, listProjects, mustGetProject, newId, saveProject, withProject } from "./store.js";
-import { Aspect, Asset, Brief, PURPOSES, Scene, Theme, TRANSITION_IDS } from "./model.js";
+import { ASPECT_SIZE, Aspect, Asset, Brief, Scene, Theme, TRANSITION_IDS, TRANSITIONS } from "./model.js";
+import { LOOKS } from "./render/compose.js";
+import { CAMERAS, COLLAGE_LAYOUTS, FRAMES, TEXT_STYLES, TYPE_STYLES } from "./catalog/shots.js";
 import { autoTransition, blockCatalog, catalogInfo, checkBlockProps, sceneDuration, synthLine, voiceProject, voiceScene } from "./pipeline/scenes.js";
 import { describeAsset, describePending, reviewProject } from "./pipeline/critic.js";
-import { ensureMusic, prerenderScenes, renderFilm, writePreview } from "./render/renderer.js";
-import { FFMPEG, FFPROBE, imageForVision, run } from "./render/hyperframes.js";
+import { ensureMusic, onBeat, prerenderScenes, renderFilm, sceneDir, transitionSec, writePreview } from "./render/renderer.js";
+import { liveness, livenessIssues } from "./render/liveness.js";
+import { FFMPEG, FFPROBE, run } from "./render/hyperframes.js";
 import { speech } from "./speech.js";
 import { bus, log, recentEvents, type AppEvent } from "./events.js";
 import { getBlock } from "./catalog/blocks.js";
+import { itemSummary, modelVars, registry, usableItems } from "./catalog/registry.js";
+import { candidates, itemLooks } from "./catalog/candidates.js";
+import { sceneStills } from "./render/stills.js";
+import { itemTags, saveItemTags, slots } from "./catalog/tags.js";
 
 const PORT = Number(process.env.LOCALREEL_PORT ?? 8790);
 const app = Fastify({ bodyLimit: 60 * 1024 * 1024 });
@@ -24,6 +31,10 @@ const app = Fastify({ bodyLimit: 60 * 1024 * 1024 });
 app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) => done(null, body ? Object.fromEntries(new URLSearchParams(String(body))) : {}));
 await app.register(cors, { origin: true });
 await app.register(fastifyStatic, { root: DATA_DIR, prefix: "/files/", decorateReply: false, cacheControl: false });
+if (UI_DIR && fs.existsSync(path.join(UI_DIR, "index.html"))) {
+  // Packaged app: the built UI from the backend itself, so the Electron window needs no dev server.
+  await app.register(fastifyStatic, { root: UI_DIR, prefix: "/", decorateReply: false, index: ["index.html"] });
+}
 
 // ---------- jobs: one long task per project at a time, cancellable ----------
 const jobs = new Map<string, { name: string; startedAt: number; ctrl: AbortController }>();
@@ -62,7 +73,20 @@ app.get("/api/health", async () => {
     speech.health().catch((e) => ({ ok: false, error: String(e.message) })),
     ai.health().catch((e) => ({ ok: false, error: String(e.message) })),
   ]);
-  return { ok: true, ollama, sidecar, ai: aiService, jobs: [...jobs].map(([id, j]) => ({ projectId: id, name: j.name, startedAt: j.startedAt })) };
+  const roleModels = [...new Set(ROLE_IDS.filter((id) => s.roles[id].provider === "ollama").map((id) => s.roles[id].model))];
+  const installed: string[] | null = ollama.ok
+    ? await fetch(`${s.ollamaUrl}/api/tags`).then((r) => r.json()).then((j: any) => (j.models ?? []).map((m: any) => String(m.name))).catch(() => null)
+    : null;
+  const has = (m: string) => !installed || installed.some((n) => n === m || n === `${m}:latest`);
+  const missing = [...new Set([...roleModels, ...((aiService as any).models ?? [])])].filter((m) => !has(m));
+  return {
+    ok: true,
+    ollama: { ...ollama, url: s.ollamaUrl, roleModels, missing },
+    sidecar,
+    ai: aiService,
+    logs: process.env.LOCALREEL_LOGS ?? null,
+    jobs: [...jobs].map(([id, j]) => ({ projectId: id, name: j.name, startedAt: j.startedAt })),
+  };
 });
 
 app.get("/api/events", (req, reply) => {
@@ -88,12 +112,6 @@ app.get("/api/models", async () => {
   return { ollama, speech: speechProviders };
 });
 
-app.post("/api/models/test", async (req) => {
-  const { role } = z.object({ role: z.enum(ROLE_IDS) }).parse(req.body);
-  const out = await ai.testRole(role);
-  return { ok: true, ms: out.ms, output: out.output, model: loadSettings().roles[role as RoleId].model };
-});
-
 app.get("/api/catalog", async () => catalogInfo());
 
 // ---------- projects ----------
@@ -111,8 +129,14 @@ app.post("/api/projects", async (req) => {
     })
     .refine((b) => b.prompt || b.brief, "Provide a prompt or a brief")
     .parse(req.body);
-  const brief = body.brief ?? { ...(await ai.brief(body.prompt!, body.durationSec ?? 30)), cta: "", url: "", durationSec: body.durationSec ?? 30 };
-  const p = createProject({ name: body.name, brief, theme: body.theme, aspect: body.aspect });
+  let brief: unknown = body.brief;
+  let theme: Record<string, unknown> | undefined = body.theme;
+  if (!brief) {
+    const { theme: picked, ...out } = BriefOut.parse(await ai.brief(body.prompt!, body.durationSec ?? 30));
+    brief = { ...out, durationSec: body.durationSec ?? 30 };
+    theme = { ...picked, ...(body.theme ?? {}) };
+  }
+  const p = createProject({ name: body.name, brief, theme, aspect: body.aspect });
   writePreview(p);
   return p;
 });
@@ -133,6 +157,7 @@ app.patch("/api/projects/:id", async (req: any) => {
       audioStyle: z.enum(["plain", "film"]).optional(),
       musicTrack: z.object({ file: z.string(), bpm: z.number(), offset: z.number().default(0) }).nullable().optional(),
       narrator: z.object({ voice: z.string(), speed: z.number().min(0.5).max(2) }).nullable().optional(),
+      musicVariant: z.number().int().min(0).optional(),
       /** Remove every scene (a full rewrite starts from an empty storyboard). */
       clearScenes: z.boolean().optional(),
     })
@@ -151,6 +176,7 @@ app.patch("/api/projects/:id", async (req: any) => {
     if (body.audioStyle) p.audioStyle = body.audioStyle;
     if (body.musicTrack !== undefined) p.musicTrack = body.musicTrack ?? undefined;
     if (body.narrator !== undefined) p.narrator = body.narrator ?? undefined;
+    if (body.musicVariant !== undefined) p.musicVariant = body.musicVariant;
     if (body.clearScenes) p.scenes = [];
     if (body.brief) p.brief = Brief.parse({ ...p.brief, ...body.brief });
     if (body.theme) p.theme = Theme.parse({ ...p.theme, ...body.theme });
@@ -196,7 +222,7 @@ app.post("/api/projects/:id/assets/import", async (req: any) => {
     .object({
       path: z.string().min(1),
       describe: z.boolean().default(true),
-      /** Provenance for footage found online (shown as an on-screen credit, kept with the project). */
+      /** Provenance (shown as an on-screen credit, kept with the project). */
       credit: z.string().max(300).default(""),
       source: z.string().max(500).default(""),
       license: z.string().max(60).default(""),
@@ -204,7 +230,7 @@ app.post("/api/projects/:id/assets/import", async (req: any) => {
       /** Import only this part of a video (seconds): one short encode instead of the whole download. */
       ss: z.number().min(0).optional(),
       t: z.number().positive().optional(),
-      /** Keep the file's sound. Footage found online comes in silent: films make their own sound. */
+      /** Keep the file's sound (off: the film makes all its own sound). */
       audio: z.boolean().default(true),
     })
     .parse(req.body);
@@ -243,7 +269,10 @@ app.delete("/api/projects/:id/assets/:assetId", async (req: any) =>
     const a = p.assets.find((x) => x.id === req.params.assetId);
     if (a) fs.rmSync(path.join(projectDir(p.id), a.file), { force: true });
     p.assets = p.assets.filter((x) => x.id !== req.params.assetId);
-    for (const s of p.scenes) if ((s.props as any).asset === req.params.assetId) (s.props as any).asset = "none";
+    for (const s of p.scenes) {
+      if ((s.props as any).asset === req.params.assetId) (s.props as any).asset = "none";
+      if ((s.props as any).logo === req.params.assetId) (s.props as any).logo = "";
+    }
     writePreview(p);
     return saveProject(p);
   }),
@@ -258,38 +287,6 @@ app.patch("/api/projects/:id/assets/:assetId", async (req: any) => {
     return saveProject(p);
   });
 });
-/**
- * Import an image from the web (used by the assistant's image tools). The file is downloaded,
- * checked to really be an image, downscaled for rendering, and stored with its credit and license.
- * Returns a small JPEG for the vision model so the AI service can caption it.
- */
-app.post("/api/internal/projects/:id/assets/from-url", async (req: any) => {
-  const body = z.object({ url: z.string().url(), credit: z.string().max(300), source: z.string().max(500), license: z.string().max(60) }).parse(req.body);
-  const r = await fetch(body.url, { headers: { "user-agent": "LocalReel/0.1 (+desktop video editor)" }, signal: AbortSignal.timeout(30000), redirect: "follow" });
-  if (!r.ok) throw Object.assign(new Error(`download failed: HTTP ${r.status}`), { statusCode: 502 });
-  const type = r.headers.get("content-type") ?? "";
-  if (!/^image\/(jpeg|png|webp|gif)/.test(type)) throw Object.assign(new Error(`not an image (${type || "unknown type"})`), { statusCode: 400 });
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (buf.length > 40 * 1024 * 1024) throw Object.assign(new Error("image is larger than 40 MB"), { statusCode: 400 });
-  const id = `asset_${newId(4)}`;
-  const file = `assets/${id}.jpg`;
-  const dir = path.join(projectDir(req.params.id), "assets");
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, `${id}.download`);
-  fs.writeFileSync(tmp, buf);
-  // At most 2560 px wide: sharp at 1080p (with room for camera moves) without slowing renders.
-  const conv = await run(FFMPEG, ["-y", "-v", "error", "-i", tmp, "-vf", "scale='min(2560,iw)':-2", "-q:v", "2", "-frames:v", "1", path.join(projectDir(req.params.id), file)]);
-  fs.rmSync(tmp, { force: true });
-  if (conv.code !== 0) throw Object.assign(new Error(`could not read the image: ${conv.stderr.slice(-300)}`), { statusCode: 400 });
-  // The real size, measured (photo sites often report the original's size but serve a ~1000 px copy).
-  const probe = await run(FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path.join(projectDir(req.params.id), file)]);
-  const [width, height] = probe.stdout.trim().split(",").map(Number);
-  await withProject(req.params.id, (p) => {
-    p.assets.push(Asset.parse({ id, file, kind: "image", width: width || undefined, height: height || undefined, credit: body.credit, source: body.source, license: body.license }));
-    return saveProject(p);
-  });
-  return { assetId: id, width, height, vision: await imageForVision(path.join(projectDir(req.params.id), file)) };
-});
 app.post("/api/projects/:id/assets/:assetId/describe", async (req: any) =>
   startJob(req.params.id, "describe", (sig) => describeAsset(req.params.id, req.params.assetId, sig)),
 );
@@ -297,9 +294,10 @@ app.post("/api/projects/:id/assets/:assetId/describe", async (req: any) =>
 // ---------- AI jobs ----------
 app.post("/api/projects/:id/storyboard", async (req: any) => startJob(req.params.id, "storyboard", (sig) => ai.storyboard(req.params.id, sig)));
 app.post("/api/projects/:id/voice", async (req: any) => startJob(req.params.id, "voice", (sig) => voiceProject(req.params.id, sig)));
+const ReviewBody = z.object({ vision: z.boolean().default(true), scenes: z.array(z.string()).optional() });
 app.post("/api/projects/:id/review", async (req: any) => {
-  const { vision } = z.object({ vision: z.boolean().default(true) }).parse(req.body ?? {});
-  return startJob(req.params.id, "review", (sig) => reviewProject(req.params.id, { vision, signal: sig }));
+  const { vision, scenes } = ReviewBody.parse(req.body ?? {});
+  return startJob(req.params.id, "review", (sig) => reviewProject(req.params.id, { vision, scenes, signal: sig }));
 });
 app.post("/api/projects/:id/render", async (req: any) => {
   const { quality } = z.object({ quality: z.enum(["draft", "standard", "looks", "high"]).optional() }).parse(req.body ?? {});
@@ -310,10 +308,13 @@ app.post("/api/projects/:id/render", async (req: any) => {
     });
     const p = mustGetProject(req.params.id);
     const r = await renderFilm(p, { quality, signal: sig });
+    // What the viewer gets over time: frozen pictures and dead air, measured on the exported file.
+    const found = liveness(onBeat(p), path.join(projectDir(p.id), r.file), transitionSec());
+    for (const f of found) log("render", `${f.kind} in scene ${p.scenes.findIndex((s) => s.id === f.sceneId) + 1}: ${f.from.toFixed(1)}-${f.to.toFixed(1)}s`, "warn", p.id);
     await withProject(req.params.id, (p) => {
       p.status = "ready";
       p.lastRender = { file: r.file, at: Date.now(), seconds: r.seconds };
-      return saveProject(p);
+      return saveProject(livenessIssues(p, found));
     });
   });
 });
@@ -376,7 +377,7 @@ app.patch("/api/projects/:id/scenes/:sceneId", async (req: any) => {
       locked: z.boolean().optional(),
       hold: z.number().min(0).max(20).optional(),
       transition: z.enum(TRANSITION_IDS).optional(),
-      issues: z.array(z.object({ source: z.enum(["validator", "check", "vision", "audio"]), severity: z.enum(["info", "warning", "error"]), message: z.string() })).optional(),
+      issues: z.array(z.object({ source: z.enum(["validator", "check", "frames", "vision", "audio"]), severity: z.enum(["info", "warning", "error"]), message: z.string() })).optional(),
     })
     .parse(req.body);
   return withProject(req.params.id, async (p) => {
@@ -416,8 +417,9 @@ app.post("/api/projects/:id/scenes", async (req: any) => {
       after: z.string().optional(),
       /** 0-based insert position (alternative to `after`). */
       at: z.number().int().min(0).optional(),
-      purpose: z.enum(PURPOSES),
+      purpose: z.string().min(1).max(40),
       message: z.string().min(3),
+      visual: z.string().max(200).default(""),
       block: z.string(),
       props: z.record(z.string(), z.any()),
       narration: z.string().default(""),
@@ -433,7 +435,7 @@ app.post("/api/projects/:id/scenes", async (req: any) => {
     const at = body.at !== undefined ? Math.min(body.at, p.scenes.length) : body.after ? p.scenes.findIndex((s) => s.id === body.after) + 1 : p.scenes.length;
     const parsed = block.schema.parse(body.props);
     const props = (block.repair ? block.repair(parsed) : parsed) as Record<string, unknown>;
-    let scene = Scene.parse({ id: newId(6), transition: body.transition ?? autoTransition(block.id, body.purpose), purpose: body.purpose, message: body.message, block: block.id, props, narration: body.narration, hold: body.hold, voSpill: body.voSpill });
+    let scene = Scene.parse({ id: newId(6), transition: body.transition ?? autoTransition(), purpose: body.purpose, message: body.message, visual: body.visual, block: block.id, props, narration: body.narration, hold: body.hold, voSpill: body.voSpill });
     if (body.voice) scene = await voiceScene(p, scene).catch(() => scene);
     scene.duration = sceneDuration(scene);
     p.scenes.splice(at, 0, scene);
@@ -460,7 +462,54 @@ app.post("/api/projects/:id/scenes/reorder", async (req: any) => {
 });
 
 // ---------- internal API for the Python AI service (no job lock: it runs inside a job) ----------
+// The structural vocabularies the AI plans with, from the tables the renderer uses (the AI service keeps no copy):
+// transition lengths (null = the Settings dissolve length), each look's tempo, and the shot renderer's options.
+app.get("/api/internal/vocab", async () => ({
+  transitions: Object.fromEntries(Object.entries(TRANSITIONS).map(([id, t]) => [id, t.sec])),
+  looks: Object.fromEntries(Object.entries(LOOKS).map(([id, l]) => [id, { bpm: l.bpm }])),
+  cameras: CAMERAS, textStyles: TEXT_STYLES, typeStyles: TYPE_STYLES, frames: FRAMES, collageLayouts: COLLAGE_LAYOUTS,
+}));
 app.get("/api/internal/blocks", async () => blockCatalog());
+app.get("/api/internal/registry/content-items", async () =>
+  usableItems().filter((it) => it.vars.some((v) => v.role === "content")).map((it) => ({
+    name: it.name, title: it.title, description: it.description, tags: it.tags, slots: slots(it),
+    variables: modelVars(it).filter((v) => v.role === "content").map((v) => ({ id: v.id, type: v.type, label: v.label ?? "" })),
+  })));
+app.get("/api/internal/registry/tags", async () => itemTags());
+app.put("/api/internal/registry/tags", async (req: any) => ({ saved: saveItemTags(z.record(z.string(), z.record(z.string(), z.unknown())).parse(req.body)) }));
+/** Visuals a project could use, by structure only (catalog/candidates.ts); the AI service ranks them by meaning. */
+app.get("/api/internal/visuals/candidates", async (req: any) => {
+  const q = z.object({ project: z.string(), closing: z.enum(["0", "1"]).default("0"), content: z.enum(["0", "1"]).default("1"), numbers: z.enum(["0", "1"]).default("0") }).parse(req.query);
+  const proj = mustGetProject(q.project);
+  const frame = ASPECT_SIZE[proj.aspect];
+  return candidates({
+    frame: { w: frame.width, h: frame.height }, light: proj.theme.mode === "light", closing: q.closing === "1", content: q.content === "1",
+    have: { images: proj.assets.filter((a) => a.kind === "image" || a.kind === "video").length, numbers: q.numbers === "1" },
+  });
+});
+/** Library items' look vectors (CLIP of a rendered still), for the AI service's ranking. */
+app.get("/api/internal/registry/looks", async () => itemLooks());
+/** A small JSON store the AI service keeps its caches in (it writes no files itself). */
+app.get("/api/internal/ai-cache/:name", async (req: any) => {
+  const f = path.join(CACHE_DIR, `ai-${z.string().regex(/^[a-z0-9-]+$/).parse(req.params.name)}.json`);
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
+});
+app.put("/api/internal/ai-cache/:name", async (req: any) => {
+  const f = path.join(CACHE_DIR, `ai-${z.string().regex(/^[a-z0-9-]+$/).parse(req.params.name)}.json`);
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(req.body ?? {}));
+  return { ok: true };
+});
+/** Stills of scenes through the real runtime, without rendering video: what the agent looks at (render/stills.ts). */
+app.post("/api/internal/projects/:id/stills", async (req: any) => {
+  const b = z.object({ scenes: z.array(z.string()).default([]), fracs: z.array(z.number().min(0).max(1)).min(1).max(4).default([0.65]) }).parse(req.body ?? {});
+  return { stills: await sceneStills(mustGetProject(req.params.id), b.scenes, b.fracs) };
+});
+app.get("/api/internal/registry/item/:name", async (req: any) => {
+  const it = registry().get(req.params.name);
+  if (!it) throw Object.assign(new Error(`No animation named ${req.params.name}`), { statusCode: 404 });
+  return { ...itemSummary(it), blocked: it.blocked };
+});
 app.get("/api/internal/paths", async () => ({ data: DATA_DIR, projects: path.join(DATA_DIR, "projects") }));
 app.post("/api/internal/blocks/:block/check", async (req: any) => {
   const { projectId, props } = z.object({ projectId: z.string(), props: z.any() }).parse(req.body);
@@ -485,6 +534,8 @@ app.post("/api/internal/projects/:id/tts", async (req: any) => {
 /** Start rendering every shot into the cache in the background; a later export reuses (or waits for) them. */
 app.post("/api/internal/projects/:id/prerender", async (req: any) => {
   const p = mustGetProject(req.params.id);
+  // Off (render.prerender): scenes render only when the user exports (saves CPU and RAM while editing).
+  if (!loadSettings().render.prerender) return { scenes: 0 };
   prerenderScenes(p).catch((e) => log("render", `pre-render stopped: ${(e as Error).message}`, "warn", p.id));
   return { scenes: p.scenes.length };
 });
@@ -495,9 +546,10 @@ app.post("/api/internal/projects/:id/music", async (req: any) => {
   return { file };
 });
 app.post("/api/internal/projects/:id/review", async (req: any) => {
-  const { vision } = z.object({ vision: z.boolean().default(true) }).parse(req.body ?? {});
-  return reviewProject(req.params.id, { vision });
+  const { vision, scenes } = ReviewBody.parse(req.body ?? {});
+  return reviewProject(req.params.id, { vision, scenes });
 });
+/** What a scene's page lays out at a few moments (Chrome, animations frozen): measured problems + a table of elements. */
 app.post("/api/internal/projects/:id/render", async (req: any) => {
   const r = await renderFilm(mustGetProject(req.params.id));
   await withProject(req.params.id, (x) => {

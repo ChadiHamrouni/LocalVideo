@@ -2,31 +2,15 @@
 
 from __future__ import annotations
 
-from ..core import node
+from . import templates
 from .colors import color_name
-from .facts import clip, prop_text
-
-# Transition lengths (must match TRANSITIONS in src/backend/model.ts); None = the Settings dissolve length.
-TRANS_SEC = {
-    "cut": 0.034, "flash": 0.28, "whip-left": 0.26, "whip-right": 0.26, "whip-up": 0.26, "zoom": 0.45, "blur-cut": 0.3,
-    "glitch": 0.22, "pixel": 0.45, "circle": 0.5, "radial": 0.45, "wipe": 0.35, "squeeze": 0.35, "cover": 0.35,
-    "diagonal": 0.45, "dissolve": 0.4, "fade-black": 0.8, "swoosh": 0.45, "blur": None, "fade": None,
-}
+from .helpers.text import clip, prop_text
+from .helpers.timing import runtime
+from ..models.project import Project
 
 
-def runtime(p: dict, s: dict) -> float:
-    """What actually plays: shot durations minus the overlap of each transition."""
-    r = s["render"]
-    base = float(r.get("transitionSec", 0.6)) if r.get("transition", "fade") != "none" else 0.0
-    total = sum(x["duration"] for x in p["scenes"])
-    for x in p["scenes"][1:]:
-        t = TRANS_SEC.get(x.get("transition", "blur"), None)
-        total -= (t if t is not None else base) if base > 0 else 0
-    return max(0.0, total)
-
-
-def video_state(p: dict, s: dict) -> str:
-    blocks = {b["id"]: b["name"] for b in node.blocks()}
+def video_state(p: Project, s: dict) -> str:
+    blocks = {b["id"]: b["name"] for b in templates.blocks()}
     r = s["render"]
     # The project's own narrator (film mode) overrides the Settings voice.
     tts = {**s["speech"]["tts"], **(p.get("narrator") or {})}
@@ -40,9 +24,14 @@ def video_state(p: dict, s: dict) -> str:
     ]
     media = [a for a in p["assets"] if a["kind"] in ("image", "video")]
     if media:
-        lines.insert(3, "Media: " + "; ".join(f'{a["id"]} ({a["kind"]}{", web photo" if a.get("credit") else ""}): {clip(a.get("caption") or "no description", 70)}' for a in media[-8:]))
+        # Which scenes show each picture (unused ones are the first choice for a scene that repeats a picture).
+        used = {a["id"]: [str(i + 1) for i, x in enumerate(p["scenes"]) if a["id"] in (x["props"].get("asset"), x["props"].get("asset2"))] for a in media}
+        lines.insert(3, "Media: " + "; ".join(
+            f'{a["id"]} ({a["kind"]}): {clip(a.get("caption") or "no description", 70)} [{"in scenes " + ",".join(used[a["id"]]) if used[a["id"]] else "unused"}]' for a in media[-8:]))
     for i, x in enumerate(p["scenes"]):
-        lines.append(f'{i + 1}. [{x["purpose"]}, {blocks.get(x["block"], x["block"])}, {x["duration"]:.1f}s] on screen: "{clip(prop_text(x["props"]), 120)}" | voice-over: "{clip(x["narration"], 110)}"')
+        pic = x["props"].get("asset")
+        shows = f' | picture: {pic}{" (" + x["props"]["frame"] + ")" if x["props"].get("frame") and x["props"]["frame"] != "full" else ""}' if pic and pic != "none" else ""
+        lines.append(f'{i + 1}. [{x["purpose"]}, {blocks.get(x["block"], x["block"])}, {x["duration"]:.1f}s] on screen: "{clip(prop_text(x["props"]), 120)}"{shows} | voice-over: "{clip(x["narration"], 110)}"')
     if not p["scenes"]:
         lines.append("(none yet: use rewrite_storyboard to write them)")
     return "\n".join(lines)

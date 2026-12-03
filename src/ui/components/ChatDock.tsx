@@ -9,7 +9,7 @@ const SUGGESTIONS = [
   "Add a diagram of how it works",
   "Make the opening punchier",
   "Check the video for problems",
-  "Search the web for similar products",
+  "Make a cinematic launch film from my clips",
 ];
 
 /** Plain text with **bold**, [label](https://url) links and bare URLs (links open in the browser). */
@@ -36,11 +36,12 @@ function RichText({ text }: { text: string }) {
 }
 
 /**
- * One assistant for the whole video (bottom-right bubble). The conversation is stored with the project
- * and replayed to the model, so follow-ups like "now make it shorter" keep their context.
+ * The assistant: the main way to make and change a video, by typing. The conversation is stored with the
+ * project and replayed to the model, so follow-ups like "now make it shorter" keep their context.
+ * `docked`: it fills its panel in the editor (always open); otherwise it floats as a bubble.
  */
-export function ChatDock({ project, job, progressMsg, onChanged }: { project: Project; job: string | null; progressMsg?: string; onChanged: () => void }) {
-  const [open, setOpen] = useState(() => localStorage.getItem("lr-chat-open") === "1");
+export function ChatDock({ project, job, progressMsg, onChanged, docked = false }: { project: Project; job: string | null; progressMsg?: string; onChanged: () => void; docked?: boolean }) {
+  const [open, setOpen] = useState(() => docked || localStorage.getItem("lr-chat-open") === "1");
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const [sending, setSending] = useState(false);
@@ -48,7 +49,9 @@ export function ChatDock({ project, job, progressMsg, onChanged }: { project: Pr
   const thinking = job === "chat" || sending;
   const msgs = project.chat ?? [];
 
-  useEffect(() => localStorage.setItem("lr-chat-open", open ? "1" : "0"), [open]);
+  useEffect(() => {
+    if (!docked) localStorage.setItem("lr-chat-open", open ? "1" : "0");
+  }, [open, docked]);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
   }, [msgs.length, thinking, open]);
@@ -70,7 +73,7 @@ export function ChatDock({ project, job, progressMsg, onChanged }: { project: Pr
     }
   }
 
-  if (!open)
+  if (!open && !docked)
     return (
       <button className="chat-bubble" onClick={() => setOpen(true)} aria-label="Open assistant">
         <Icon name="sparkles" size={22} />
@@ -79,7 +82,7 @@ export function ChatDock({ project, job, progressMsg, onChanged }: { project: Pr
     );
 
   return (
-    <section className="chat-panel" aria-label="Assistant">
+    <section className={docked ? "chat-docked" : "chat-panel"} aria-label="Assistant">
       <header className="chat-head">
         <div className="row gap-8">
           <span className="chat-avatar">
@@ -87,21 +90,21 @@ export function ChatDock({ project, job, progressMsg, onChanged }: { project: Pr
           </span>
           <div>
             <div className="chat-title">Assistant</div>
-            <div className="small subtle">Ask anything: edits, colors, length, research</div>
+            <div className="small subtle">Tell me what to make or change</div>
           </div>
         </div>
         <div className="row gap-4">
           {msgs.length > 0 && <Button variant="ghost" size="sm" iconOnly icon="trash" aria-label="Clear conversation" title="Clear conversation" onClick={() => api.clearChat(project.id).then(onChanged)} />}
-          <Button variant="ghost" size="sm" iconOnly icon="x" aria-label="Close assistant" onClick={() => setOpen(false)} />
+          {!docked && <Button variant="ghost" size="sm" iconOnly icon="x" aria-label="Close assistant" onClick={() => setOpen(false)} />}
         </div>
       </header>
 
       <div className="chat-list" ref={list}>
         {msgs.length === 0 && (
           <div className="chat-empty">
-            <p className="muted">Ask me anything about this video. I can rewrite scenes, add diagrams, change colors, length or format, adjust voice and music, look things up on the web, and export.</p>
+            <p className="muted">Ask me anything about this video. I can rewrite scenes, add diagrams, change colors, length or format, adjust voice and music, check every frame, and export.</p>
             <div className="chat-suggest">
-              {SUGGESTIONS.map((s) => (
+              {(project.scenes.length ? SUGGESTIONS : ["Write the storyboard from my brief", ...SUGGESTIONS]).map((s) => (
                 <button key={s} onClick={() => send(s)} disabled={thinking}>
                   {s}
                 </button>

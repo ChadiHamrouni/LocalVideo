@@ -12,48 +12,43 @@ from typing import Any
 
 import httpx
 
+from ..models.project import Project
+from .helpers.http import NodeError, json_or_raise
+
 BASE = os.environ.get("LOCALREEL_BACKEND", "http://127.0.0.1:8790")
 # Renders and review passes can take minutes, so reads have no timeout.
 _client = httpx.Client(base_url=BASE, timeout=httpx.Timeout(30.0, read=None))
 
 
-class NodeError(RuntimeError):
-    pass
-
-
-def _json(r: httpx.Response) -> Any:
-    if r.status_code >= 400:
-        try:
-            msg = r.json().get("error", r.text)
-        except Exception:
-            msg = r.text
-        raise NodeError(f"{r.request.method} {r.request.url.path}: {msg}")
-    return r.json()
-
-
 def get(path: str) -> Any:
-    return _json(_client.get(path))
+    return json_or_raise(_client.get(path))
 
 
 def post(path: str, body: Any = None) -> Any:
-    return _json(_client.post(path, json=body if body is not None else {}))
+    return json_or_raise(_client.post(path, json=body if body is not None else {}))
 
 
 def patch(path: str, body: Any) -> Any:
-    return _json(_client.patch(path, json=body))
+    return json_or_raise(_client.patch(path, json=body))
 
 
 def put(path: str, body: Any) -> Any:
-    return _json(_client.put(path, json=body))
+    return json_or_raise(_client.put(path, json=body))
 
 
 def delete(path: str) -> Any:
-    return _json(_client.delete(path))
+    return json_or_raise(_client.delete(path))
 
 
 # ---------------------------------------------------------------- typed helpers
-def project(pid: str) -> dict:
+def project(pid: str) -> Project:
     return get(f"/api/projects/{pid}")["project"]
+
+
+def recent_designs(exclude: str | None = None) -> list[str]:
+    """Design presets of the most recently created videos, newest first (so a new one can differ)."""
+    ps = sorted((p for p in get("/api/projects") if p["id"] != exclude), key=lambda p: -p.get("createdAt", 0))
+    return [d for d in ((p.get("theme") or {}).get("design") for p in ps) if d]
 
 
 def settings() -> dict:
@@ -86,23 +81,23 @@ def check_props(pid: str, block_id: str, props: Any) -> dict:
     return post(f"/api/internal/blocks/{block_id}/check", {"projectId": pid, "props": props})
 
 
-def patch_project(pid: str, **body: Any) -> dict:
+def patch_project(pid: str, **body: Any) -> Project:
     return patch(f"/api/projects/{pid}", body)
 
 
-def patch_scene(pid: str, sid: str, body: dict) -> dict:
+def patch_scene(pid: str, sid: str, body: dict) -> Project:
     return patch(f"/api/projects/{pid}/scenes/{sid}", body)
 
 
-def add_scene(pid: str, body: dict) -> dict:
+def add_scene(pid: str, body: dict) -> Project:
     return post(f"/api/projects/{pid}/scenes", body)
 
 
-def delete_scene(pid: str, sid: str) -> dict:
+def delete_scene(pid: str, sid: str) -> Project:
     return delete(f"/api/projects/{pid}/scenes/{sid}")
 
 
-def reorder(pid: str, order: list[str]) -> dict:
+def reorder(pid: str, order: list[str]) -> Project:
     return post(f"/api/projects/{pid}/scenes/reorder", {"order": order})
 
 
@@ -124,17 +119,14 @@ def music(pid: str) -> dict:
     return post(f"/api/internal/projects/{pid}/music")
 
 
-def review(pid: str, vision: bool = True) -> dict:
-    return post(f"/api/internal/projects/{pid}/review", {"vision": vision})
+def review(pid: str, vision: bool = True, scenes: list[str] | None = None) -> dict:
+    """Review the video (or only `scenes`): renders the scenes and checks their frames; `vision` also asks the
+    vision model about the frames the fast checks flagged."""
+    return post(f"/api/internal/projects/{pid}/review", {"vision": vision, **({"scenes": scenes} if scenes else {})})
 
 
 def render(pid: str) -> dict:
     return post(f"/api/internal/projects/{pid}/render")
-
-
-def import_image(pid: str, url: str, credit: str, source: str, license: str) -> dict:
-    """Download a web image into the project (Node checks, downscales and stores it with its credit)."""
-    return post(f"/api/internal/projects/{pid}/assets/from-url", {"url": url, "credit": credit, "source": source, "license": license})
 
 
 _paths: dict = {}
@@ -147,15 +139,6 @@ def asset_path(pid: str, rel: str) -> str:
     import os
 
     return os.path.join(_paths["projects"], pid, rel)
-
-
-def import_file(pid: str, path: str, **meta: Any) -> str:
-    """Import a local media file (videos are normalized for frame-exact seeking). Returns the new asset id."""
-    return post(f"/api/projects/{pid}/assets/import", {"path": path, "describe": False, **meta})["importedAssetId"]
-
-
-def patch_asset(pid: str, asset_id: str, **body: Any) -> dict:
-    return patch(f"/api/projects/{pid}/assets/{asset_id}", body)
 
 
 def voices() -> dict:

@@ -3,13 +3,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { BLOCKS, getBlock } from "../catalog/blocks.js";
-import type { Project, Purpose, Scene, TransitionId } from "../model.js";
+import type { Project, Scene, TransitionId } from "../model.js";
 import { saveProject, withProject } from "../store.js";
 import { projectDir } from "../paths.js";
 import { forSpeech, speech, wer } from "../speech.js";
 import { loadSettings } from "../settings.js";
 import { log, progress } from "../events.js";
 import { writePreview } from "../render/renderer.js";
+import { ai } from "../ai.js";
 
 /**
  * The deterministic half of scene production: block schemas and checks, timing, and voice-over.
@@ -27,12 +28,21 @@ export function toModelSchema(schema: z.ZodTypeAny): object {
   return js;
 }
 
-/** The catalog as the AI service needs it: descriptions, purposes, JSON Schema of props and a few-shot example. */
+/** The templates' structure for the AI service: JSON Schema of props (types, limits, required fields) and flags. What
+ * a template means, its wording and examples live in the AI service (sidecar/ai/prompts/templates.json). */
 export const blockCatalog = () =>
-  BLOCKS.map((b) => ({ id: b.id, name: b.name, description: b.description, purposes: b.purposes, schema: toModelSchema(b.schema), example: b.example }));
+  BLOCKS.filter((b) => !b.internal).map((b) => ({ id: b.id, name: b.name, schema: toModelSchema(b.schema), closing: !!b.closing, numbers: !!b.numbers, media: b.media ?? [], film: !!b.film }));
 
-export const catalogInfo = () =>
-  BLOCKS.map((b) => ({ id: b.id, name: b.name, description: b.description, purposes: b.purposes, example: b.example.props }));
+/** The template list for the editor: ids and labels here; which beats each suits comes from the AI service. */
+export async function catalogInfo() {
+  let meaning: Record<string, { purposes?: string[]; description?: string }> = {};
+  try {
+    meaning = await ai.templates();
+  } catch {
+    meaning = {}; // AI service down: the editor still lists every template, just ungrouped
+  }
+  return BLOCKS.filter((b) => !b.internal).map((b) => ({ id: b.id, name: b.name, purposes: meaning[b.id]?.purposes ?? [], description: meaning[b.id]?.description ?? "" }));
+}
 
 /**
  * Validate model-written props for a block: schema parse, deterministic repair, the block's own rules,
@@ -48,12 +58,15 @@ export function checkBlockProps(p: Project, blockId: string, raw: unknown): { pr
   const errors = block.validate ? block.validate(props) : [];
   const assetIds = new Set(p.assets.map((a) => a.id));
   if (props.asset !== undefined && props.asset !== "none" && !assetIds.has(props.asset)) errors.push(`asset "${props.asset}" does not exist; use one of [${[...assetIds].join(", ")}] or "none"`);
+  if (props.logo && !p.assets.some((a) => a.id === props.logo && a.kind === "image")) errors.push(`logo "${props.logo}" is not an image in the asset list; use an image asset id or ""`);
   return { props, errors };
 }
 
 /** Editing grammar in code: soft blur dissolves throughout, the close dips to black. */
-export function autoTransition(_blockId: string, purpose: Purpose): TransitionId {
-  return purpose === "cta" ? "fade-black" : "blur";
+/** How a new scene enters when the caller did not say: a plain cross-fade. Choosing transitions is the AI service's
+ * job (per look, sidecar/ai/prompts/looks.json); Node makes no creative choice of its own. */
+export function autoTransition(): TransitionId {
+  return "fade";
 }
 
 // ---------- durations ----------

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type OllamaModel, type Settings } from "../api";
-import { Button, Field, Select, Slider, Switch, type Option } from "../components/ui";
+import { Field, Select, Slider, Switch, type Option } from "../components/ui";
 
 type RoleInfo = { id: string; label: string; help: string; needs: string[] };
 
@@ -10,8 +10,6 @@ export function ModelsPage() {
   const [roles, setRoles] = useState<RoleInfo[]>([]);
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [speech, setSpeech] = useState<any>(null);
-  const [tests, setTests] = useState<Record<string, string>>({});
-  const [testing, setTesting] = useState<string | null>(null);
 
   useEffect(() => {
     api.settings().then((r) => (setSettings(r.settings), setRoles(r.roles)));
@@ -21,16 +19,10 @@ export function ModelsPage() {
 
   const save = async (patch: any) => setSettings((await api.saveSettings(patch)).settings);
   const role = (id: string) => (settings.roles as any)[id];
-  const test = async (id: string) => {
-    setTesting(id);
-    try {
-      const r = await api.testRole(id);
-      setTests((t) => ({ ...t, [id]: `Answered in ${(r.ms / 1000).toFixed(1)}s` }));
-    } catch (e: any) {
-      setTests((t) => ({ ...t, [id]: `Failed: ${e.message}` }));
-    } finally {
-      setTesting(null);
-    }
+  // Roles on the same Ollama model share one context size (Ollama loads a model at one size; the backend keeps them equal).
+  const sharedWith = (id: string) => {
+    const cfg = role(id);
+    return cfg.provider === "ollama" ? roles.filter((r) => r.id !== id && role(r.id).provider === "ollama" && role(r.id).model === cfg.model) : [];
   };
 
   const tts = speech?.tts?.find((p: any) => p.id === settings.speech.tts.provider);
@@ -68,14 +60,9 @@ export function ModelsPage() {
             if (!models.some((m) => m.name === cfg.model)) options.unshift({ value: cfg.model, label: `${cfg.model} (not installed)` });
             return (
               <div key={r.id} className="card role-card">
-                <div className="row between gap-12" style={{ marginBottom: 14 }}>
-                  <div>
-                    <h3>{r.label}</h3>
-                    <p className="small muted">{r.help}</p>
-                  </div>
-                  <Button size="sm" loading={testing === r.id} onClick={() => test(r.id)}>
-                    Test
-                  </Button>
+                <div style={{ marginBottom: 14 }}>
+                  <h3>{r.label}</h3>
+                  <p className="small muted">{r.help}</p>
                 </div>
                 <div className="grid-2">
                   <Field label="Model">
@@ -103,18 +90,32 @@ export function ModelsPage() {
                   <Field label="Creativity">
                     <Slider value={cfg.temperature} min={0} max={1.2} step={0.05} onChange={(v) => save({ roles: { [r.id]: { temperature: v } } })} format={(v) => v.toFixed(2)} />
                   </Field>
-                  <Field label="Context size">
-                    <Select
-                      value={cfg.numCtx}
-                      onChange={(v) => save({ roles: { [r.id]: { numCtx: v } } })}
-                      options={[...new Set([2048, 4096, 6144, 8192, 16384, 32768, cfg.numCtx])].sort((a, b) => a - b).map((n) => ({ value: n, label: `${n.toLocaleString()} tokens` }))}
-                    />
-                  </Field>
+                  {cfg.provider === "ollama" && (
+                    <Field
+                      label="Context size"
+                      hint={
+                        sharedWith(r.id).length
+                          ? `Also used by ${sharedWith(r.id).map((x) => x.label).join(" and ")}: Ollama runs one model at one size.`
+                          : undefined
+                      }
+                    >
+                      <Select
+                        value={cfg.numCtx}
+                        onChange={(v) => save({ roles: { [r.id]: { numCtx: v } } })}
+                        options={[
+                          { value: 0, label: "Same as the Ollama app", hint: "its Context length setting" },
+                          ...[...new Set([8192, 16384, 32768, 65536, cfg.numCtx])]
+                            .filter((n) => n > 0)
+                            .sort((a, b) => a - b)
+                            .map((n) => ({ value: n, label: `${n.toLocaleString()} tokens` })),
+                        ]}
+                      />
+                    </Field>
+                  )}
                 </div>
                 <div style={{ marginTop: 14 }}>
                   <Switch checked={cfg.think} onChange={(v) => save({ roles: { [r.id]: { think: v } } })} label="Thinking mode" hint="Slower, sometimes smarter. Off is best for small models." />
                 </div>
-                {tests[r.id] && <div className="test-out">{tests[r.id]}</div>}
               </div>
             );
           })}

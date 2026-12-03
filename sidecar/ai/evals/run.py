@@ -1,18 +1,17 @@
 """Evals for model behaviour. Each suite runs the real prompt and model on fixed cases and scores them.
 
-    uv run python -m ai.evals.run                # all suites
-    uv run python -m ai.evals.run tool_routing
+    uv run python app.py eval                 # all suites
+    uv run python app.py eval tool_routing
 
 tool_routing: does the agent pick the right tool for common requests? The tools are bound to the model
 but never executed (no project is changed); the first tool call is compared with the expected ones
-("__answer__" means a plain answer without a tool call is also right). Needs Ollama; uses the backend's
-model settings when the backend is running, the default model otherwise.
+("__answer__" means a plain answer without a tool call is also right). Needs Ollama and the Node backend (the
+tools' transition and frame choices come from its /api/internal/vocab); uses the backend's model settings.
 """
 
 from __future__ import annotations
 
 import json
-import sys
 import time
 from pathlib import Path
 
@@ -20,7 +19,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from .. import prompts
 from ..core.llm import chat_model
-from ..tools import Run, build_tools
+from ..tools import build_tools
+from ..tools.run import Run
 
 HERE = Path(__file__).parent
 CATALOG = [
@@ -47,13 +47,16 @@ def _settings() -> dict:
 
         return node.settings()
     except Exception:
-        role = {"provider": "ollama", "model": "qwen3.5:4b", "temperature": 0.4, "numCtx": 8192, "keepAlive": "30m", "think": False}
-        return {"ollamaUrl": "http://127.0.0.1:11434", "roles": {"planner": role, "router": role, "vision": role}}
+        from ..core.config import defaults
+
+        return defaults()  # the backend isn't running: the config's own defaults
 
 
 def tool_routing() -> dict:
     cases = json.loads((HERE / "cases" / "tool_routing.json").read_text(encoding="utf-8"))
-    tools = build_tools(Run("eval"), CATALOG, ["jean", "george", "alba"])
+    from ..core.config import speech
+
+    tools = build_tools(Run("eval"), CATALOG, [v for v, _ in speech()["tts"]["pocket-tts"]["voices"]])
     model = chat_model("planner", _settings()).bind_tools(tools)
     system = prompts.render("agent", state=STATE)
     rows, passed = [], 0
@@ -84,6 +87,3 @@ def main(names: list[str]) -> None:
     path.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"saved {path}")
 
-
-if __name__ == "__main__":
-    main(sys.argv[1:])

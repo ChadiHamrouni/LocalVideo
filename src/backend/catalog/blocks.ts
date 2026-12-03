@@ -1,7 +1,9 @@
 import { z } from "zod";
-import type { Purpose, Theme } from "../model.js";
+import type { Theme } from "../model.js";
 import { ICON_NAMES, iconSvg } from "./icons.js";
 import { SHOT_BLOCKS } from "./shots.js";
+import { EXPLAIN_BLOCKS } from "./explain.js";
+import { actionY, followCamera, type Activity } from "../render/activity.js";
 
 /**
  * The scene catalog. Small models never write animation code: they pick a block
@@ -18,6 +20,9 @@ export interface RenderCtx {
   start: number;
   width: number;
   height: number;
+  /** The stage's padding (full-bleed media extends by it) and the box inside it, the visible picture's safe area. */
+  pad: { x: number; y: number };
+  safe: { width: number; height: number };
   duration: number;
   theme: Theme;
   portrait: boolean;
@@ -27,6 +32,8 @@ export interface RenderCtx {
   assetCredit: (id: string) => string;
   /** Pixel size of an image asset when known (photos from the web are often only ~1000 px wide). */
   assetSize: (id: string) => { width: number; height: number } | null;
+  /** Where a video asset changes over time (render/activity.ts), or null. */
+  assetActivity?: (id: string) => Activity[] | null;
   isLast: boolean;
   /** Narration words with times in scene seconds (from the STT listen-back), for voice-synced animation. */
   speech: Array<{ word: string; start: number; end: number }>;
@@ -34,6 +41,11 @@ export interface RenderCtx {
   spokenUntil: number;
   /** Length of the transition into the next scene (it overlaps this scene's last seconds); 0 for a cut or the end. */
   outSec?: number;
+  /**
+   * Bring a library file (inside the HyperFrames registry cache) into this render and get the URL to use for it.
+   * Exports copy it into the scene's render folder; the live preview serves it from the backend.
+   */
+  include?: (absFile: string) => string;
 }
 
 // ---------- voice sync ----------
@@ -103,20 +115,33 @@ export interface Rendered {
   css: string;
 }
 
+/**
+ * A template as the renderer knows it: structure (field types and limits) and how to draw it. What a template is
+ * FOR, its wording for models, its beat purposes and examples live in the AI service (sidecar/ai/prompts/templates.json).
+ */
 export interface BlockDef<S extends z.ZodTypeAny = z.ZodTypeAny> {
   id: string;
+  /** Label shown in the editor UI. */
   name: string;
-  /** One line shown to the router model. Keep it short and concrete. */
-  description: string;
-  purposes: Purpose[];
   schema: S;
   /** Seconds the animation needs to read comfortably. */
   minDuration: (props: z.infer<S>) => number;
   render: (props: z.infer<S>, ctx: RenderCtx) => Rendered;
-  /** Deterministic fix-ups for common small-model slips. */
+  /** Deterministic fix-ups of malformed values (structure only). */
   repair?: (props: z.infer<S>) => z.infer<S>;
   validate?: (props: z.infer<S>) => string[];
-  example: { message: string; props: z.infer<S>; narration: string };
+  /** Not offered as a template (blocks only code places). */
+  internal?: boolean;
+  /** Hold the frame steady: no stage settle/push zoom (precise diagrams; a slow zoom made their text shimmer). */
+  still?: boolean;
+  /** A closing card (structure: it ends the video). */
+  closing?: boolean;
+  /** Shows figures: needs numbers to fill honestly. */
+  numbers?: boolean;
+  /** The kinds of the user's media it draws (an image, a clip): it needs one of them to fill honestly. */
+  media?: readonly ("image" | "video")[];
+  /** A cut of a music-cut film (shots.ts): in a film it changes only into another cut. */
+  film?: boolean;
 }
 
 /** Generic identity helper so each block keeps its schema-inferred prop types. */
@@ -133,19 +158,22 @@ export const esc = (s: unknown) =>
     .replace(/"/g, "&quot;");
 const d = (s: number) => `--d:${s.toFixed(2)}s`;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
-const short = (max: number, what: string) => z.string().min(1).max(max).describe(`${what} (max ${max} chars)`);
+const short = (max: number) => z.string().min(1).max(max);
+/** The user's logo (an image asset id) on a brand card, or "" (checkBlockProps: must be an image of the project). */
+const logoField = z.string().max(40).default("");
+const logoImg = (p: { logo?: string }, c: RenderCtx, delay: number) =>
+  p.logo ? `<img class="lr-logo lr-pop" style="${d(delay)};height:${c.portrait ? 150 : 168}px" src="${c.assetUrl(p.logo)}" alt="">` : "";
 
 // ---------- blocks ----------
 
 const kineticTitle = defineBlock({
   id: "kinetic-title",
   name: "Kinetic title",
-  description: "Huge headline that builds word by word, with optional small label above and subline below.",
-  purposes: ["hook", "reveal"],
   schema: z.object({
-    eyebrow: z.string().max(28).describe("tiny uppercase label above the headline, may be empty"),
-    headline: short(56, "punchy headline, max 7 words"),
-    subline: z.string().max(90).describe("one supporting sentence, may be empty"),
+    eyebrow: z.string().max(28),
+    headline: short(56),
+    subline: z.string().max(90),
+    logo: logoField,
   }),
   minDuration: (p) => 1.6 + words(p.headline).length * 0.12 + (p.subline ? 1.2 : 0),
   validate: (p) => (words(p.headline).length > 7 ? ["headline must be 7 words or fewer"] : []),
@@ -160,29 +188,24 @@ const kineticTitle = defineBlock({
     const after = Math.max(...lit) + 0.2;
     return {
       html: `<div class="lr-col lr-center">
+        ${logoImg(p, c, 0.05)}
         ${p.eyebrow ? `<div class="lr-eyebrow lr-in" style="${d(0.1)}">${esc(p.eyebrow)}</div>` : ""}
         <h1 class="kt-h">${hw}</h1>
         ${p.subline ? `<p class="lr-sub lr-in" style="${d(after + 0.25)}">${esc(p.subline)}</p>` : ""}
       </div>`,
-      css: `.kt-h{font-size:${c.portrait ? 104 : 128}px;line-height:1.02;letter-spacing:-.035em;font-weight:800;margin:0;max-width:88%;text-wrap:balance}
-        .kt-w{display:inline-block;animation:lr-rise .8s var(--ease) both;animation-delay:var(--d)}`,
+      css: `.kt-h{font-size:${c.portrait ? 104 : 128}px;line-height:1.02;letter-spacing:calc(-.035em * var(--track,1));font-weight:800;margin:0;max-width:88%;text-wrap:balance}
+        .kt-w{display:inline-block;animation:lr-rise .8s var(--ease) both;animation-delay:var(--d)}
+        .lr-logo{width:auto;margin-bottom:40px}`,
     };
-  },
-  example: {
-    message: "Introduce LocalReel as a launch-video studio that runs locally",
-    props: { eyebrow: "Introducing LocalReel", headline: "Launch videos, made locally", subline: "Small local models write, voice and render your video." },
-    narration: "Meet LocalReel. Launch videos, written, voiced and rendered on your own machine.",
   },
 });
 
 const statement = defineBlock({
   id: "statement",
   name: "Big statement",
-  description: "One bold sentence with one key phrase highlighted. Good for a problem, a claim or a turning point.",
-  purposes: ["hook", "problem", "proof", "reveal"],
   schema: z.object({
-    text: short(90, "one bold sentence"),
-    emphasis: short(30, "exact phrase copied from text to highlight"),
+    text: short(90),
+    emphasis: short(30),
   }),
   minDuration: (p) => 2.2 + words(p.text).length * 0.15,
   repair: (p) => {
@@ -206,32 +229,25 @@ const statement = defineBlock({
     return {
       html: `<div class="lr-col lr-center"><p class="st-t lr-in" style="${d(0.15)}">${spans.join(" ")}</p></div>`,
       css: `.st-t{font-size:${c.portrait ? 84 : 100}px;line-height:1.14;font-weight:750;letter-spacing:-.028em;max-width:${c.portrait ? 90 : 80}%;margin:0;text-wrap:balance}
-        .st-w{color:rgba(255,255,255,.26);animation:st-lit .35s ease-out var(--t) forwards}
+        .st-w{color:rgba(var(--ink),.26);animation:st-lit .35s ease-out var(--t) forwards}
         @keyframes st-lit{to{color:var(--text)}}
         .st-em{animation:st-lit-em .35s ease-out var(--t) forwards;background:linear-gradient(90deg,var(--primary),var(--accent)) no-repeat 0 92%/0% .09em;padding-bottom:.04em}
-        @keyframes st-lit-em{to{color:var(--accent);background-size:100% .09em}}`,
+        @keyframes st-lit-em{to{color:var(--accent-ink);background-size:100% .09em}}`,
     };
-  },
-  example: {
-    message: "Making a launch video by hand takes a lot of editing time",
-    props: { text: "Your product is ready. The launch video isn't.", emphasis: "The launch video" },
-    narration: "Your product is ready. The launch video? Not yet.",
   },
 });
 
 const featureGrid = defineBlock({
   id: "feature-grid",
   name: "Feature grid",
-  description: "Title plus 2-4 cards, each with a line icon, short label and one-line detail.",
-  purposes: ["feature", "reveal"],
   schema: z.object({
-    title: short(48, "section title"),
+    title: short(48),
     features: z
       .array(
         z.object({
-          icon: z.enum(ICON_NAMES).describe("icon name that fits the label"),
-          label: short(24, "2-4 word label"),
-          detail: short(64, "one short line"),
+          icon: z.enum(ICON_NAMES),
+          label: short(24),
+          detail: short(64),
         }),
       )
       .min(2)
@@ -265,40 +281,27 @@ const featureGrid = defineBlock({
         <h2 class="lr-h2 lr-in" style="${d(0.1)}">${esc(p.title)}</h2>
         <div class="fg-grid">${cards}</div></div>`,
       css: `.fg-grid{display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:${c.portrait ? 28 : 36}px;width:${c.portrait ? 86 : cols === 2 ? 62 : 84}%;margin-top:56px}
-        .fg-card{background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.015));border:1px solid rgba(255,255,255,.08);border-radius:26px;padding:${c.portrait ? "34px 36px" : "40px 40px 44px"};text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 40px 90px -45px rgba(0,0,0,.95)}
-        .fg-ic{width:84px;height:84px;display:grid;place-items:center;border-radius:20px;color:var(--accent);background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);margin-bottom:30px}
-        @keyframes fg-dim{to{opacity:.38;transform:none}}
-        @keyframes fg-on{to{opacity:1;transform:translateY(-12px) scale(1.035);border-color:color-mix(in srgb,var(--accent) 55%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent),0 40px 100px -30px color-mix(in srgb,var(--primary) 70%,transparent)}}
-        @keyframes fg-off{to{opacity:.38;transform:none;border-color:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 40px 90px -45px rgba(0,0,0,.95)}}
-        @keyframes fg-all{to{opacity:1;transform:none;border-color:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 40px 90px -45px rgba(0,0,0,.95)}}
+        .fg-card{background:linear-gradient(180deg,rgba(var(--ink),.055),rgba(var(--ink),.015));border:1px solid rgba(var(--ink),.08);border-radius:26px;padding:${c.portrait ? "34px 36px" : "40px 40px 44px"};text-align:left;box-shadow:inset 0 1px 0 rgba(var(--ink),.07),0 40px 90px -45px rgba(0,0,0,.95)}
+        .fg-ic{width:84px;height:84px;display:grid;place-items:center;border-radius:20px;color:var(--accent-ink);background:rgba(var(--ink),.04);border:1px solid rgba(var(--ink),.09);margin-bottom:30px}
+        @keyframes fg-dim{to{opacity:.7;transform:none}}
+        @keyframes fg-on{to{opacity:1;transform:translateY(-12px) scale(1.035);border-color:color-mix(in srgb,var(--accent) 55%,transparent);box-shadow:inset 0 1px 0 rgba(var(--ink),.12),0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent),0 40px 100px -30px color-mix(in srgb,var(--primary) 70%,transparent)}}
+        @keyframes fg-off{to{opacity:.7;transform:none;border-color:rgba(var(--ink),.08);box-shadow:inset 0 1px 0 rgba(var(--ink),.07),0 40px 90px -45px rgba(0,0,0,.95)}}
+        @keyframes fg-all{to{opacity:1;transform:none;border-color:rgba(var(--ink),.1);box-shadow:inset 0 1px 0 rgba(var(--ink),.07),0 40px 90px -45px rgba(0,0,0,.95)}}
         .fg-l{font-size:40px;font-weight:700;letter-spacing:-.02em}
         .fg-d{font-size:28px;color:var(--muted);margin-top:12px;line-height:1.4}`,
     };
-  },
-  example: {
-    message: "Show the three core capabilities",
-    props: {
-      title: "Everything runs on your machine",
-      features: [
-        { icon: "cpu", label: "Local models", detail: "Storyboard written by Ollama models" },
-        { icon: "waveform", label: "Natural voice", detail: "Voice-over checked by speech-to-text" },
-        { icon: "film", label: "Real renders", detail: "HTML scenes rendered to MP4" },
-      ],
-    },
-    narration: "Local models write it, a natural voice reads it, and real renders bring it to life.",
   },
 });
 
 const screenshotShowcase = defineBlock({
   id: "screenshot-showcase",
   name: "Product shot",
-  description: "A product screenshot in a sleek window frame with a slow camera move and a title. Use when a screenshot asset fits.",
-  purposes: ["reveal", "feature", "demo"],
+  media: ["image"],
   schema: z.object({
-    title: short(48, "title shown with the shot"),
-    caption: z.string().max(80).describe("one short supporting line, may be empty"),
-    asset: z.string().describe('asset id from the asset list, or "none"'),
-    motion: z.enum(["zoom-in", "pan-left", "pan-up", "tilt"]).describe("camera move"),
+    title: short(48),
+    caption: z.string().max(80),
+    asset: z.string(),
+    motion: z.enum(["zoom-in", "pan-left", "pan-up", "tilt"]),
   }),
   minDuration: () => 4,
   render: (p, c) => {
@@ -326,7 +329,7 @@ const screenshotShowcase = defineBlock({
       css: `.ss-win{margin-top:40px;width:${c.portrait ? 90 : 60}%;border-radius:22px;overflow:hidden;background:var(--surface);border:1px solid color-mix(in srgb,var(--text) 12%,transparent);box-shadow:0 60px 140px -40px color-mix(in srgb,var(--primary) 55%,transparent)}
         .ss-bar-top{height:44px;display:flex;gap:10px;align-items:center;padding:0 18px;background:color-mix(in srgb,var(--surface) 80%,#000)}
         .ss-bar-top i{width:14px;height:14px;border-radius:50%;background:color-mix(in srgb,var(--text) 25%,transparent)}
-        .ss-view{aspect-ratio:${c.portrait ? "4/5" : "16/10"};overflow:hidden;position:relative}
+        .ss-view{aspect-ratio:${c.portrait ? "4/5" : "16/10"};max-height:${c.portrait ? 46 : 50}vh;overflow:hidden;position:relative}
         .ss-cam{position:absolute;inset:0;animation:${kf} ${c.duration.toFixed(2)}s cubic-bezier(.4,0,.2,1) both}
         @keyframes ${kf}{${moves[p.motion] ?? moves["zoom-in"]}}
         .ss-img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
@@ -338,25 +341,19 @@ const screenshotShowcase = defineBlock({
         .ss-chart i{flex:1;border-radius:10px 10px 0 0;background:linear-gradient(180deg,var(--accent),var(--primary))}`,
     };
   },
-  example: {
-    message: "Show the storyboard editor",
-    props: { title: "Edit every scene, live", caption: "Change a line and the preview updates", asset: "none", motion: "zoom-in" },
-    narration: "Every scene is editable, and the preview updates as you type.",
-  },
 });
 
 const photo = defineBlock({
   id: "photo",
   name: "Photo",
-  description: "A full-screen photo with a cinematic camera move and a headline over it. Use when a photo asset fits the beat.",
-  purposes: ["hook", "problem", "reveal", "feature", "proof"],
+  media: ["image"],
   schema: z.object({
-    title: short(56, "headline shown over the photo"),
-    caption: z.string().max(90).describe("one short supporting line, may be empty"),
-    asset: z.string().describe("image asset id from the asset list"),
+    title: short(56),
+    caption: z.string().max(90),
+    asset: z.string(),
     motion: z
       .enum(["push-in", "pull-out", "pan-left", "pan-right", "rush-in", "tilt-up", "orbit"])
-      .describe("camera move: push-in/pull-out/pans are calm; rush-in, tilt-up and orbit are dynamic"),
+      ,
   }),
   minDuration: () => 4,
   validate: (p) => (p.asset && p.asset !== "none" ? [] : ["photo needs an image asset id from the asset list"]),
@@ -411,20 +408,20 @@ const photo = defineBlock({
       </div>`,
       // The stage pads content into a safe area (6% / 5%), and its transformed wrapper is the containing
       // block, so the photo bleeds out by exactly that padding to reach the frame edges.
-      css: `.ph{position:absolute;inset:-${Math.round(c.height * 0.06)}px -${Math.round(c.width * 0.05)}px;overflow:hidden}
+      css: `.ph{position:absolute;inset:-${c.pad.y}px -${c.pad.x}px;overflow:hidden}
         .ph-cam{position:absolute;inset:0;animation:${kf} ${(c.duration + 0.6).toFixed(2)}s cubic-bezier(.33,0,.2,1) both}
         @keyframes ${kf}{${moves[p.motion] ?? moves["push-in"]}}
         .ph-img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(1.04) contrast(1.03)}
         .ph-none{position:absolute;inset:0;background:radial-gradient(120% 90% at 30% 20%,color-mix(in srgb,var(--primary) 35%,var(--surface)),var(--background))}
         .ph-scrim{position:absolute;inset:0;background:linear-gradient(${c.portrait ? "0deg" : "12deg"},color-mix(in srgb,var(--background) 92%,transparent) 0%,color-mix(in srgb,var(--background) 55%,transparent) 38%,transparent 68%),linear-gradient(180deg,color-mix(in srgb,var(--background) 35%,transparent),transparent 25%)}
         .ph-text{position:absolute;left:${c.portrait ? 7 : 7}%;right:${c.portrait ? 7 : 30}%;bottom:${c.portrait ? 14 : 13}%;text-align:left}
-        .ph-t{font-size:${c.portrait ? 76 : 92}px;font-weight:780;letter-spacing:-.03em;line-height:1.05;margin:0;text-wrap:balance;text-shadow:0 2px 30px rgba(0,0,0,.35)}
+        .ph-t{font-size:${c.portrait ? 76 : 92}px;font-weight:780;letter-spacing:calc(-.03em * var(--track,1));line-height:1.05;margin:0;text-wrap:balance;text-shadow:0 2px 30px rgba(0,0,0,.35)}
         .ph-w{display:inline-block;animation:lr-rise .7s var(--ease) both}
         .ph-c{font-size:${c.portrait ? 36 : 38}px;color:color-mix(in srgb,var(--text) 82%,transparent);line-height:1.35;margin:26px 0 0;max-width:30ch}
-        .ph-credit{position:absolute;right:3.2%;bottom:4.2%;max-width:44%;font-size:19px;line-height:1.3;color:rgba(255,255,255,.62);text-align:right;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+        .ph-credit{position:absolute;right:3.2%;bottom:4.2%;max-width:44%;font-size:19px;line-height:1.3;color:rgba(var(--ink),.62);text-align:right;text-shadow:0 1px 8px rgba(0,0,0,.6)}
         .ph-back{position:absolute;inset:-8%}
         .ph-back img{width:100%;height:100%;object-fit:cover;filter:blur(56px) saturate(1.25) brightness(.42);transform:scale(1.1)}
-        .ph-card{position:absolute;${c.portrait ? "left:8%;right:8%;top:9%" : "right:7.5%;top:50%;translate:0 -50%"};${c.portrait ? "" : `height:${Math.min(66, Math.round((0.5 * c.width) / ar / c.height * 100))}%;`}aspect-ratio:${ar.toFixed(3)};border-radius:28px;overflow:hidden;border:1px solid rgba(255,255,255,.14);box-shadow:0 70px 140px -50px rgba(0,0,0,.9),0 0 0 1px rgba(0,0,0,.25)}
+        .ph-card{position:absolute;${c.portrait ? "left:8%;right:8%;top:9%" : "right:7.5%;top:50%;translate:0 -50%"};${c.portrait ? "" : `height:${Math.min(66, Math.round((0.5 * c.width) / ar / c.height * 100))}%;`}aspect-ratio:${ar.toFixed(3)};border-radius:28px;overflow:hidden;border:1px solid rgba(var(--ink),.14);box-shadow:0 70px 140px -50px rgba(0,0,0,.9),0 0 0 1px rgba(0,0,0,.25)}
         .ph-card{animation:ph-fade .5s ease .1s both,${kf}-card ${(c.duration + 0.4).toFixed(2)}s cubic-bezier(.22,.8,.24,1) both}
         @keyframes ph-fade{from{opacity:0}to{opacity:1}}
         @keyframes ${kf}-card{${cardMoves[p.motion] ?? cardMoves["push-in"]}}
@@ -435,27 +432,22 @@ const photo = defineBlock({
         .ph-card-mode .ph-t{font-size:${c.portrait ? 72 : 76}px}`,
     };
   },
-  example: {
-    message: "Recording a voice-over used to need a studio",
-    props: { title: "No studio required.", caption: "The voice-over is generated and checked on your machine", asset: "asset_example", motion: "push-in" },
-    narration: "You used to need a studio for this. Now the voice is generated, and checked, right on your machine.",
-  },
 });
 
 const statCounter = defineBlock({
   id: "stat-counter",
   name: "Stat counter",
-  description: "1-3 big numbers that count up, each with a short label. Only for numbers stated in the brief.",
-  purposes: ["proof", "hook", "problem"],
+  numbers: true,
+  still: true,
   schema: z.object({
-    title: z.string().max(48).describe("optional title, may be empty"),
+    title: z.string().max(48),
     stats: z
       .array(
         z.object({
-          value: z.number().min(0).max(1e9).describe("the number"),
-          prefix: z.string().max(3).describe('e.g. "$" or empty'),
-          suffix: z.string().max(6).describe('e.g. "x", "%", "ms", "k+" or empty'),
-          label: short(30, "what the number means"),
+          value: z.number().min(0).max(1e9),
+          prefix: z.string().max(3),
+          suffix: z.string().max(6),
+          label: short(30),
         }),
       )
       .min(1)
@@ -466,13 +458,16 @@ const statCounter = defineBlock({
     // Each stat appears and counts up when the voice mentions it.
     const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
     const cues = cueTimes(p.stats.map((s: any) => `${SMALL[s.value] ?? ""} ${s.label}`), c, 0.45);
+    const big = p.stats.length > 2 && !c.portrait ? 128 : 156;
+    const em = (px: number) => `${(px / big).toFixed(3)}em`;
     const cells = p.stats
       .map((s: any, i: number) => {
         const delay = Math.max(0.4, cues[i]);
         const isInt = Number.isInteger(s.value);
         const prop = `--lrn-${c.sceneId}-${i}`.replace(/[^a-zA-Z0-9_-]/g, "");
+        // The counter reserves its final width (digits of the end value) so the row never grows while it counts.
         const num = isInt
-          ? `<span class="sc-num" style="animation:sc-${prop.slice(2)} 1.6s cubic-bezier(.16,1,.3,1) ${delay.toFixed(2)}s both;counter-reset:n var(${prop})"></span>`
+          ? `<span class="sc-num" style="min-width:${String(Math.round(s.value)).length}ch;animation:sc-${prop.slice(2)} 1.6s cubic-bezier(.16,1,.3,1) ${delay.toFixed(2)}s both;counter-reset:n var(${prop})"></span>`
           : `<span>${esc(s.value)}</span>`;
         const kf = isInt
           ? `@property ${prop}{syntax:'<integer>';inherits:false;initial-value:0}
@@ -485,43 +480,33 @@ const statCounter = defineBlock({
       });
     return {
       html: `<div class="lr-col lr-center">${p.title ? `<h2 class="lr-h2 lr-in" style="${d(0.1)}">${esc(p.title)}</h2>` : ""}
-        <div class="sc-row">${cells.map((x: any) => x.html).join("")}</div></div>`,
+        <div class="sc-row" data-fit-group>${cells.map((x: any) => x.html).join("")}</div></div>`,
+      // Sizes are relative to the row (em), so the page's fit shrinks numbers, units, labels and gaps together.
       css: `${cells.map((x: any) => x.kf).join("\n")}
-        .sc-row{display:flex;flex-direction:${c.portrait ? "column" : "row"};margin-top:64px;align-items:stretch}
-        .sc-cell{padding:${c.portrait ? "36px 0" : "0 80px"};text-align:center}
-        .sc-cell+.sc-cell{${c.portrait ? "border-top" : "border-left"}:1px solid rgba(255,255,255,.1)}
-        .sc-v{font-size:${p.stats.length > 2 && !c.portrait ? 128 : 156}px;font-weight:760;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums;color:var(--text)}
-        .sc-u{font-size:.5em;font-weight:600;letter-spacing:-.01em;color:var(--accent);margin:0 .06em}
+        .sc-row{display:flex;flex-direction:${c.portrait ? "column" : "row"};margin-top:64px;align-items:stretch;font-size:${big}px}
+        .sc-cell{padding:${c.portrait ? `${em(36)} 0` : `0 ${em(80)}`};text-align:center}
+        .sc-cell+.sc-cell{${c.portrait ? "border-top" : "border-left"}:1px solid rgba(var(--ink),.1)}
+        .sc-v{white-space:nowrap;font-size:1em;font-weight:760;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums;color:var(--text)}
+        .sc-num{display:inline-block;text-align:center}
+        .sc-u{font-size:.5em;font-weight:600;letter-spacing:-.01em;color:var(--accent-ink);margin:0 .06em}
         .sc-num::after{content:counter(n)}
-        .sc-l{font-size:30px;color:var(--muted);margin-top:18px}`,
+        .sc-l{font-size:${em(30)};color:var(--muted);margin-top:${em(18)}}`,
     };
-  },
-  example: {
-    message: "Show that it runs on modest hardware",
-    props: {
-      title: "Built for a laptop",
-      stats: [
-        { value: 8, prefix: "", suffix: "GB", label: "of GPU memory is enough" },
-        { value: 1080, prefix: "", suffix: "p", label: "video export" },
-      ],
-    },
-    narration: "Eight gigabytes of GPU memory is enough, and it exports crisp ten-eighty p video.",
   },
 });
 
 const flowDiagram = defineBlock({
   id: "flow-diagram",
+  still: true,
   name: "Flow diagram",
-  description: "2-5 process steps with icons that light up in order along a flowing connector. Use for how-it-works or pipelines.",
-  purposes: ["feature", "demo"],
   schema: z.object({
-    title: short(48, "diagram title"),
+    title: short(48),
     steps: z
       .array(
         z.object({
-          icon: z.enum(ICON_NAMES).describe("icon name that fits the step"),
-          label: short(18, "1-2 word step name"),
-          detail: z.string().max(42).describe("tiny caption, may be empty"),
+          icon: z.enum(ICON_NAMES),
+          label: short(18),
+          detail: z.string().max(42),
         }),
       )
       .min(2)
@@ -553,47 +538,33 @@ const flowDiagram = defineBlock({
       html: `<div class="lr-col lr-center"><h2 class="lr-h2 lr-in" style="${d(0.1)}">${esc(p.title)}</h2><div class="fd-row">${parts.join("")}</div></div>`,
       css: `.fd-row{display:flex;flex-direction:${v ? "column" : "row"};align-items:stretch;margin-top:80px}
         .fd-node{box-sizing:border-box;width:${cardW}px;min-height:${v ? 0 : 330}px;padding:42px 40px 46px;border-radius:30px;text-align:left;
-          background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.015));border:1px solid rgba(255,255,255,.08);
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 30px 80px -40px rgba(0,0,0,.9);
+          background:linear-gradient(180deg,rgba(var(--ink),.055),rgba(var(--ink),.015));border:1px solid rgba(var(--ink),.08);
+          box-shadow:inset 0 1px 0 rgba(var(--ink),.06),0 30px 80px -40px rgba(0,0,0,.9);
           opacity:0;animation:fd-enter .8s var(--ease) var(--e) forwards,fd-on .6s ease-out var(--a) forwards}
-        @keyframes fd-enter{from{opacity:0;transform:translateY(28px)}to{opacity:.42;transform:none}}
-        @keyframes fd-on{from{opacity:.42;border-color:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 30px 80px -40px rgba(0,0,0,.9)}
-          to{opacity:1;border-color:color-mix(in srgb,var(--accent) 42%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px color-mix(in srgb,var(--accent) 10%,transparent),0 30px 90px -30px color-mix(in srgb,var(--primary) 55%,transparent)}}
+        @keyframes fd-enter{from{opacity:0;transform:translateY(28px)}to{opacity:.7;transform:none}}
+        @keyframes fd-on{from{opacity:.7;border-color:rgba(var(--ink),.08);box-shadow:inset 0 1px 0 rgba(var(--ink),.06),0 30px 80px -40px rgba(0,0,0,.9)}
+          to{opacity:1;border-color:color-mix(in srgb,var(--accent) 42%,transparent);box-shadow:inset 0 1px 0 rgba(var(--ink),.1),0 0 0 1px color-mix(in srgb,var(--accent) 10%,transparent),0 30px 90px -30px color-mix(in srgb,var(--primary) 55%,transparent)}}
         .fd-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:44px}
-        .fd-ic{color:var(--accent);display:grid}
+        .fd-ic{color:var(--accent-ink);display:grid}
         .fd-k{font:500 28px var(--mono);letter-spacing:.06em;color:var(--muted)}
         .fd-l{font-size:50px;font-weight:700;letter-spacing:-.025em;color:var(--text)}
         .fd-d{font-size:31px;line-height:1.35;color:var(--muted);margin-top:14px}
-        .fd-link{position:relative;flex:none;align-self:center;${v ? "width:2px;height:" + gap + "px" : "height:2px;width:" + gap + "px"};background:rgba(255,255,255,.1)}
+        .fd-link{position:relative;flex:none;align-self:center;${v ? "width:2px;height:" + gap + "px" : "height:2px;width:" + gap + "px"};background:rgba(var(--ink),.1)}
         .fd-fill{position:absolute;inset:0;background:linear-gradient(${v ? "180deg" : "90deg"},color-mix(in srgb,var(--accent) 20%,transparent),var(--accent));transform-origin:${v ? "top" : "left"};transform:${v ? "scaleY(0)" : "scaleX(0)"};animation:${v ? "lr-growy" : "lr-sweep"} var(--l) cubic-bezier(.65,0,.35,1) var(--a) forwards}
         .fd-pulse{position:absolute;${v ? "left:-5px;top:0" : "top:-5px;left:0"};width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 14px 4px var(--accent);opacity:0;animation:fd-travel var(--l) cubic-bezier(.65,0,.35,1) var(--a) forwards}
         @keyframes fd-travel{0%{opacity:0;${v ? "top:0" : "left:0"}}15%{opacity:1}85%{opacity:1}100%{opacity:0;${v ? "top:calc(100% - 12px)" : "left:calc(100% - 12px)"}}}`,
     };
   },
-  example: {
-    message: "Explain how LocalReel turns a brief into a video",
-    props: {
-      title: "How it works",
-      steps: [
-        { icon: "pencil", label: "Describe", detail: "a few lines about your product" },
-        { icon: "cpu", label: "Plan", detail: "a local model writes every scene" },
-        { icon: "mic", label: "Voice", detail: "narration, checked by ear" },
-        { icon: "film", label: "Render", detail: "HTML scenes to MP4" },
-      ],
-    },
-    narration: "Describe your product. A local model plans every scene, voices it, and renders the video.",
-  },
 });
 
 const codeSnippet = defineBlock({
   id: "code-snippet",
+  still: true,
   name: "Code snippet",
-  description: "An editor window where a short code sample types itself in. Use for APIs, CLIs or config.",
-  purposes: ["demo", "feature"],
   schema: z.object({
-    title: short(48, "title above the editor"),
-    filename: short(28, "file name shown in the tab, e.g. main.py or terminal"),
-    code: z.string().min(1).max(420).describe("2-10 short lines of real-looking code, use \\n for newlines"),
+    title: short(48),
+    filename: short(28),
+    code: z.string().min(1).max(420),
   }),
   minDuration: (p) => 2 + Math.min(String(p.code).split("\n").length, 10) * 0.45,
   // Small models often write one long line; wrapping it is cheaper and more reliable than a retry.
@@ -630,37 +601,26 @@ const codeSnippet = defineBlock({
       .join("");
     return {
       html: `<div class="lr-col lr-center"><h2 class="lr-h2 lr-in" style="${d(0.1)}">${esc(p.title)}</h2>
-        <div class="cs-win lr-pop" style="${d(0.3)}"><div class="cs-tab"><i></i><i></i><i></i><span>${esc(p.filename)}</span></div><div class="cs-body">${body}</div></div></div>`,
-      css: `.cs-win{margin-top:48px;width:${c.portrait ? 92 : 64}%;background:#0d0d14;border:1px solid color-mix(in srgb,var(--text) 12%,transparent);border-radius:22px;overflow:hidden;text-align:left;box-shadow:0 50px 120px -40px color-mix(in srgb,var(--primary) 55%,transparent)}
+        <div class="cs-win lr-pop" style="${d(0.3)}"><div class="cs-tab"><i></i><i></i><i></i><span>${esc(p.filename)}</span></div><div class="cs-body" data-fit-group>${body}</div></div></div>`,
+      css: `.cs-win{margin-top:48px;width:${c.width <= c.height ? 92 : 64}%;background:#0d0d14;border:1px solid color-mix(in srgb,var(--text) 12%,transparent);border-radius:22px;overflow:hidden;text-align:left;box-shadow:0 50px 120px -40px color-mix(in srgb,var(--primary) 55%,transparent)}
         .cs-tab{display:flex;align-items:center;gap:10px;padding:16px 20px;background:#15151f;font:500 28px var(--mono);color:var(--muted)}
         .cs-tab i{width:13px;height:13px;border-radius:50%;background:#33334a}.cs-tab span{margin-left:14px}
         .cs-body{padding:28px 10px 34px;font:500 ${c.portrait ? 26 : 30}px/1.6 var(--mono);color:#e6e6f0}
-        .cs-line{display:flex;white-space:pre}.cs-no{width:64px;text-align:right;padding-right:26px;color:#4a4a63;flex:none}
+        .cs-line{display:flex;white-space:pre}.cs-no{width:64px;text-align:right;padding-right:26px;color:#8a8aa3;flex:none}
         .cs-tx{clip-path:inset(0 100% 0 0);animation:lr-type var(--dur) steps(var(--ch),end) both;animation-delay:var(--d)}
         .tk-k{color:#c792ea}.tk-s{color:#c3e88d}.tk-n{color:#f78c6c}.tk-c{color:#5c6370;font-style:italic}.tk-f{color:#82aaff}`,
     };
-  },
-  example: {
-    message: "Show that everything is scriptable through the local API",
-    props: {
-      title: "Script it from the terminal",
-      filename: "terminal",
-      code: "# write the storyboard\ncurl -X POST localhost:8790/api/projects/$ID/storyboard\n\n# render a draft\ncurl -X POST localhost:8790/api/projects/$ID/render",
-    },
-    narration: "Everything in the app is also a local API call, so you can script it.",
   },
 });
 
 const quote = defineBlock({
   id: "quote",
   name: "Quote",
-  description: "A real testimonial copied from the brief, with author and role. Never invent one.",
   // Not auto-selected: a model must never invent testimonials. Users pick it for real quotes.
-  purposes: [],
   schema: z.object({
-    quote: short(140, "the quote, no quotation marks"),
-    author: short(36, "person's name"),
-    role: z.string().max(44).describe("role and company, may be empty"),
+    quote: short(140),
+    author: short(36),
+    role: z.string().max(44),
   }),
   minDuration: (p) => 2 + words(p.quote).length * 0.22,
   render: (p, c) => ({
@@ -668,47 +628,39 @@ const quote = defineBlock({
       <p class="qt-q lr-in" style="${d(0.3)}">${esc(p.quote)}</p>
       <div class="qt-a lr-in" style="${d(0.9)}"><b>${esc(p.author)}</b>${p.role ? ` · ${esc(p.role)}` : ""}</div></div>`,
     css: `.qt-mark{font-size:220px;line-height:.6;height:110px;font-weight:800}
-      .qt-mark{background:linear-gradient(135deg,var(--primary),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+      .qt-mark{background:linear-gradient(135deg,var(--primary-ink),var(--accent-ink));-webkit-background-clip:text;background-clip:text;color:transparent}
       .qt-q{font-size:${c.portrait ? 60 : 66}px;line-height:1.25;font-weight:600;letter-spacing:-.015em;max-width:${c.portrait ? 88 : 72}%;margin:24px 0 0;text-wrap:balance}
       .qt-a{font-size:32px;color:var(--muted);margin-top:40px}.qt-a b{color:var(--text)}`,
   }),
-  example: {
-    message: "A real customer quote from the brief",
-    props: { quote: "Paste the customer's exact words here.", author: "Customer name", role: "Role, company" },
-    narration: "Read the real quote, attributed to its author.",
-  },
 });
 
 const ctaOutro = defineBlock({
   id: "cta-outro",
   name: "Call to action",
-  description: "Closing card: product name, tagline, and the URL/button only if the brief gives them.",
-  purposes: ["cta"],
+  closing: true,
   schema: z.object({
-    product: short(28, "product name"),
-    tagline: short(64, "closing tagline"),
-    url: z.string().max(40).describe("website or repo, may be empty"),
-    button: z.string().max(22).describe('button text like "Get started", may be empty'),
+    product: short(28),
+    tagline: short(64),
+    url: z.string().max(40),
+    button: z.string().max(22),
+    logo: logoField,
   }),
   minDuration: () => 3.5,
   render: (p, c) => ({
     html: `<div class="lr-col lr-center">
+      ${logoImg(p, c, 0.05)}
       <div class="co-p lr-grad lr-pop" style="${d(0.15)}">${esc(p.product)}</div>
       <p class="lr-sub lr-in" style="${d(0.55)};font-size:${c.portrait ? 44 : 48}px">${esc(p.tagline)}</p>
       <div class="co-row lr-in" style="${d(0.95)}">
         ${p.button ? `<span class="co-btn">${esc(p.button)}</span>` : ""}
         ${p.url ? `<span class="co-url">${esc(p.url)}</span>` : ""}
       </div></div>`,
-    css: `.co-p{font-size:${c.portrait ? 120 : 156}px;font-weight:800;letter-spacing:-.05em;line-height:1;color:var(--text)}
+    css: `.co-p{font-family:var(--display);font-size:${c.portrait ? 120 : 156}px;font-weight:800;letter-spacing:calc(-.05em * var(--track,1));line-height:1;color:var(--text)}
       .co-row{display:flex;flex-direction:${c.portrait ? "column" : "row"};gap:24px;align-items:center;margin-top:56px}
       .co-btn{font-size:32px;font-weight:600;padding:22px 44px;border-radius:999px;color:var(--bg);background:var(--text)}
-      .co-url{font:500 30px var(--mono);color:var(--muted);padding:20px 34px;border-radius:999px;border:1px solid rgba(255,255,255,.14)}`,
+      .lr-logo{width:auto;margin-bottom:44px}
+      .co-url{font:500 30px var(--mono);color:var(--muted);padding:20px 34px;border-radius:999px;border:1px solid rgba(var(--ink),.14)}`,
   }),
-  example: {
-    message: "Close on the product name and promise",
-    props: { product: "LocalReel", tagline: "Launch videos, made locally.", url: "", button: "" },
-    narration: "LocalReel. Launch videos, made on your own machine.",
-  },
 });
 
 /**
@@ -718,26 +670,25 @@ const ctaOutro = defineBlock({
 const appDemo = defineBlock({
   id: "app-demo",
   name: "App demo (camera)",
-  description: "A real screen recording or screenshot of the product with smooth camera zooms into key areas. Best for demos.",
-  purposes: ["demo", "feature", "reveal"],
+  media: ["image", "video"],
   schema: z.object({
-    title: z.string().max(48).describe("short caption above the window, may be empty"),
-    asset: z.string().describe("video or image asset id"),
-    mediaStart: z.number().min(0).max(3600).describe("seconds into the recording to start from"),
-    speed: z.number().min(0.25).max(8).describe("playback speed of the recording, 1 = real time"),
+    title: z.string().max(48),
+    asset: z.string(),
+    mediaStart: z.number().min(0).max(3600),
+    speed: z.number().min(0.25).max(8),
     shots: z
       .array(
         z.object({
-          at: z.number().min(0).max(30).describe("seconds into the scene when the camera starts moving here"),
-          x: z.number().min(0).max(1).describe("focus point, 0 = left edge, 1 = right edge"),
-          y: z.number().min(0).max(1).describe("focus point, 0 = top, 1 = bottom"),
-          zoom: z.number().min(1).max(3).describe("1 = whole screen, 2 = twice as close"),
+          at: z.number().min(0).max(30),
+          x: z.number().min(0).max(1),
+          y: z.number().min(0).max(1),
+          zoom: z.number().min(1).max(3),
         }),
       )
-      .min(1)
-      .max(8),
+      .max(8)
+      .default([]),
   }),
-  minDuration: (p) => Math.max(3.5, Math.max(...p.shots.map((s: any) => s.at)) + 1.8),
+  minDuration: (p) => Math.max(3.5, ...p.shots.map((s: any) => s.at + 1.8)),
   repair: (p) => ({
     ...p,
     shots: [...p.shots]
@@ -752,6 +703,12 @@ const appDemo = defineBlock({
     const url = c.assetUrl(p.asset);
     const isVideo = !!url && /\.(mp4|webm|mov)$/i.test(url);
     const D = c.duration;
+    // A recording's camera follows what changes on screen (measured); written shots are for still screenshots.
+    const acts = isVideo ? c.assetActivity?.(p.asset) : null;
+    const shots: any[] = acts?.length ? followCamera(acts, p.mediaStart, p.speed, D) : p.shots.length ? p.shots : [{ at: 0, x: 0.5, y: 0.5, zoom: 1 }];
+    // The caption sits on the side away from the action (seen: a dropdown at the foot of a page hidden under it).
+    // The pill covers about the bottom 15%: action centred in the lower 30% would sit under it.
+    const capTop = ((acts?.length ? actionY(acts, p.mediaStart, p.speed, D) : null) ?? 0) > 0.7;
     const MOVE = 1.0; // seconds per camera move
     const tf = (s: any) => {
       // Clamp so the camera never reveals past the edge of the footage.
@@ -762,14 +719,14 @@ const appDemo = defineBlock({
       return `translate(${((0.5 - x * z) * 100).toFixed(3)}%,${((0.5 - y * z) * 100).toFixed(3)}%) scale(${z.toFixed(3)})`;
     };
     // Keyframes: hold each shot, then ease to the next over MOVE seconds starting at its `at`.
-    const frames: string[] = [`0%{transform:${tf(p.shots[0])}}`];
-    for (let i = 1; i < p.shots.length; i++) {
-      const a = Math.min(D, Math.max(0, p.shots[i].at));
+    const frames: string[] = [`0%{transform:${tf(shots[0])}}`];
+    for (let i = 1; i < shots.length; i++) {
+      const a = Math.min(D, Math.max(0, shots[i].at));
       const b = Math.min(D, a + MOVE);
-      frames.push(`${((a / D) * 100).toFixed(3)}%{transform:${tf(p.shots[i - 1])};animation-timing-function:cubic-bezier(.65,0,.35,1)}`);
-      frames.push(`${((b / D) * 100).toFixed(3)}%{transform:${tf(p.shots[i])}}`);
+      frames.push(`${((a / D) * 100).toFixed(3)}%{transform:${tf(shots[i - 1])};animation-timing-function:cubic-bezier(.65,0,.35,1)}`);
+      frames.push(`${((b / D) * 100).toFixed(3)}%{transform:${tf(shots[i])}}`);
     }
-    frames.push(`100%{transform:${tf(p.shots[p.shots.length - 1])}}`);
+    frames.push(`100%{transform:${tf(shots[shots.length - 1])}}`);
     const kf = `ad-cam-${c.sceneId}`;
     const media = !url
       ? `<div class="ad-missing">asset "${esc(p.asset)}" not found</div>`
@@ -786,33 +743,18 @@ const appDemo = defineBlock({
       css: `.lr-stage{padding:0}
         .ad{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
         .ad-stage{width:${w}%;perspective:2400px}
-        .ad-win{border-radius:20px;overflow:hidden;background:#0b0a0d;border:1px solid rgba(255,255,255,.1);box-shadow:0 60px 140px -40px rgba(0,0,0,.95),0 0 120px -30px color-mix(in srgb,var(--primary) 45%,transparent);transform-origin:50% 100%;animation:ad-in 1.2s cubic-bezier(.16,1,.3,1) .05s both}
+        .ad-win{border-radius:20px;overflow:hidden;background:#0b0a0d;border:1px solid rgba(var(--ink),.1);box-shadow:0 60px 140px -40px rgba(0,0,0,.95),0 0 120px -30px color-mix(in srgb,var(--primary) 45%,transparent);transform-origin:50% 100%;animation:ad-in 1.2s cubic-bezier(.16,1,.3,1) .05s both}
         @keyframes ad-in{from{opacity:0;transform:translateY(120px) rotateX(18deg) scale(.92)}to{opacity:1;transform:none}}
-        .ad-bar{height:34px;display:flex;gap:9px;align-items:center;padding:0 16px;background:#141217;border-bottom:1px solid rgba(255,255,255,.06)}
-        .ad-bar i{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.16)}
-        .ad-capwrap{position:absolute;left:0;right:0;bottom:${c.portrait ? 120 : 54}px;display:flex;justify-content:center;pointer-events:none}
-        .ad-cap{white-space:nowrap;font-size:36px;font-weight:650;letter-spacing:-.015em;color:#fff;padding:16px 30px;border-radius:999px;background:rgba(12,10,14,.72);border:1px solid rgba(255,255,255,.12);box-shadow:0 20px 50px -20px rgba(0,0,0,.9);backdrop-filter:blur(18px);animation:lr-rise .8s var(--ease) both;animation-delay:var(--d)}
+        .ad-bar{height:34px;display:flex;gap:9px;align-items:center;padding:0 16px;background:#141217;border-bottom:1px solid rgba(var(--ink),.06)}
+        .ad-bar i{width:12px;height:12px;border-radius:50%;background:rgba(var(--ink),.16)}
+        .ad-capwrap{position:absolute;left:0;right:0;${capTop ? "top" : "bottom"}:${Math.max(c.portrait ? 120 : 54, c.pad.y)}px;display:flex;justify-content:center;pointer-events:none}
+        .ad-cap{white-space:nowrap;font-size:36px;font-weight:650;letter-spacing:-.015em;color:#fff;padding:16px 30px;border-radius:999px;background:rgba(12,10,14,.72);border:1px solid rgba(var(--ink),.12);box-shadow:0 20px 50px -20px rgba(0,0,0,.9);backdrop-filter:blur(18px);animation:lr-rise .8s var(--ease) both;animation-delay:var(--d)}
         .ad-view{position:relative;overflow:hidden;aspect-ratio:${c.portrait ? "4/5" : "16/9"};background:#000}
         .ad-cam{position:absolute;inset:0;transform-origin:0 0;animation:${kf} ${D.toFixed(3)}s linear both}
         @keyframes ${kf}{${frames.join("")}}
         .ad-media{width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
         .ad-missing{display:grid;place-items:center;height:100%;color:var(--muted);font-size:30px}`,
     };
-  },
-  example: {
-    message: "Show the storyboard being written in the real app",
-    props: {
-      title: "Watch it write the film",
-      asset: "asset_demo",
-      mediaStart: 0,
-      speed: 1,
-      shots: [
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 1.5, x: 0.35, y: 0.2, zoom: 1.8 },
-        { at: 3.5, x: 0.6, y: 0.6, zoom: 1.4 },
-      ],
-    },
-    narration: "A local model writes every scene, and you watch them land one by one.",
   },
 });
 
@@ -837,11 +779,10 @@ function highlight(line: string): string {
   return out + esc(line.slice(last));
 }
 
-export const BLOCKS: BlockDef[] = [...SHOT_BLOCKS, kineticTitle, statement, featureGrid, screenshotShowcase, photo, appDemo, statCounter, flowDiagram, codeSnippet, quote, ctaOutro];
+export const BLOCKS: BlockDef[] = [...SHOT_BLOCKS, kineticTitle, statement, featureGrid, screenshotShowcase, photo, appDemo, statCounter, flowDiagram, codeSnippet, quote, ctaOutro, ...EXPLAIN_BLOCKS];
 export const BLOCK_MAP = new Map(BLOCKS.map((b) => [b.id, b]));
 export const getBlock = (id: string) => {
   const b = BLOCK_MAP.get(id);
   if (!b) throw new Error(`Unknown block "${id}"`);
   return b;
 };
-export const blocksFor = (purpose: Purpose) => BLOCKS.filter((b) => b.purposes.includes(purpose));

@@ -7,11 +7,13 @@ import { loadSettings } from "../settings.js";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import { TRANSITIONS } from "../model.js";
-import { buildFilmDoc, buildSceneDoc, filmTimeline, LOOKS, transitionInSec, VO_OFFSET, WHOOSH_SEC, whooshCues } from "./compose.js";
+import { buildFilmDoc, buildSceneDoc, filmTimeline, LOOKS, type LookId, transitionInSec, VO_OFFSET, WHOOSH_SEC, whooshCues } from "./compose.js";
 import { FFMPEG, renderComposition, run } from "./hyperframes.js";
 import { sfxCues, type AudioCue } from "./sfx.js";
+import { registryIncluder } from "../catalog/registry.js";
 import { log, progress } from "../events.js";
 import { speech } from "../speech.js";
+import { getProject } from "../store.js";
 
 const SCENE_CACHE = path.join(CACHE_DIR, "scenes");
 /**
@@ -56,35 +58,87 @@ export function ensureWhoosh(p: Project): string {
   return rel;
 }
 
-/** Music arrangement from the story: each scene's purpose sets the energy of its section. */
+/**
+ * Cut on the beat: each scene is extended by under one beat so the middle of the transition into the next scene
+ * lands on the music's beat grid (the composer's tempo, or a generated track's measured tempo and first beat).
+ * Applied at every render entry point; idempotent (cuts already on a beat stay put). Film edits plan their own cuts.
+ */
+export function onBeat(p: Project): Project {
+  const s = loadSettings().render;
+  if (!s.music || p.audioStyle === "film" || p.scenes.length < 2) return p;
+  const bpm = p.musicTrack?.bpm ?? (LOOKS[p.theme.look as LookId] ?? LOOKS.clean).bpm;
+  const off = p.musicTrack?.offset ?? 0;
+  const beat = 60 / bpm;
+  const T = transitionSec();
+  const scenes = p.scenes.map((x) => ({ ...x }));
+  let start = 0;
+  for (let i = 0; i < scenes.length - 1; i++) {
+    const tIn = transitionInSec(p, i + 1, T);
+    const cut = start + scenes[i].duration - tIn / 2;
+    const snapped = off + Math.ceil((cut - off) / beat - 0.02) * beat;
+    scenes[i].duration = Math.round((scenes[i].duration + Math.max(0, snapped - cut)) * 1000) / 1000;
+    start += scenes[i].duration - tIn;
+  }
+  return { ...p, scenes };
+}
+
+/**
+ * Music arrangement: an energy arc over the film's time, with every section change on a scene start (a cut,
+ * already on the beat). Intro under the opening, groove from the first scene after it, a lift (drop) about a
+ * third in (on a proof/demo scene if one is near), then for longer films a short breather and a second lift,
+ * and the outro on the call to action.
+ */
 export function musicCues(p: Project) {
   const tl = filmTimeline(p, transitionSec());
-  const kindFor = (purpose: string) =>
-    ({ hook: "intro", problem: "intro", reveal: "groove", demo: "drop", feature: "break", proof: "groove", cta: "outro" })[purpose] ?? "groove";
+  const D = tl.length ? tl[tl.length - 1].end : 0;
+  // A scene "starts" for the music at its cut: the middle of the transition into it, which onBeat put on a beat.
+  const T = transitionSec();
+  const starts = tl.map((x, i) => x.start + transitionInSec(p, i, T) / 2);
+  const near = (t: number, from = 1, prefer?: (i: number) => boolean) => {
+    let best = -1;
+    for (let i = from; i < starts.length; i++) {
+      const score = Math.abs(starts[i] - t) - (prefer?.(i) ? D * 0.06 : 0);
+      if (best < 0 || score < Math.abs(starts[best] - t) - (prefer?.(best) ? D * 0.06 : 0)) best = i;
+    }
+    return best;
+  };
+  const ctaAt = p.scenes.length > 1 && p.scenes[p.scenes.length - 1].purpose === "cta" ? p.scenes.length - 1 : -1;
+  const peak = (i: number) => ["proof", "demo", "reveal"].includes(p.scenes[i].purpose);
+  const marks: Array<{ i: number; kind: string }> = [{ i: 0, kind: "intro" }];
+  if (p.scenes.length > 1) marks.push({ i: 1, kind: "groove" });
+  if (D >= 25) marks.push({ i: near(D * 0.34, 2, peak), kind: "drop" });
+  if (D >= 75) {
+    marks.push({ i: near(D * 0.58, 3), kind: "break" });
+    marks.push({ i: near(D * 0.68, 4, peak), kind: "drop" });
+  }
+  if (ctaAt > 0) marks.push({ i: ctaAt, kind: "outro" });
   const cues: Array<{ t: number; kind: string }> = [];
-  p.scenes.forEach((s, i) => {
-    const kind = kindFor(s.purpose);
-    if (cues[cues.length - 1]?.kind !== kind) cues.push({ t: i === 0 ? 0 : tl[i].start, kind });
-  });
-  return { cues, duration: tl.length ? tl[tl.length - 1].end : 0, bpm: LOOKS[p.theme.look ?? "clean"].bpm };
+  for (const m of marks.filter((m) => m.i >= 0 && (ctaAt < 0 || m.i <= ctaAt)).sort((a, b) => a.i - b.i)) {
+    const last = cues[cues.length - 1];
+    const t = m.i === 0 ? 0 : starts[m.i];
+    if (last && Math.abs(last.t - t) < 0.01) cues[cues.length - 1] = { t, kind: m.kind };
+    else if (last?.kind !== m.kind) cues.push({ t, kind: m.kind });
+  }
+  return { cues, duration: D, bpm: (LOOKS[p.theme.look as LookId] ?? LOOKS.clean).bpm, style: p.theme.look ?? "clean" };
 }
 
 const musicRel = (p: Project) => {
   // A track generated for this cut (MusicGen) replaces the procedural composer.
   if (p.musicTrack && fs.existsSync(path.join(projectDir(p.id), p.musicTrack.file))) return p.musicTrack.file;
-  const { cues, duration, bpm } = musicCues(p);
-  return `audio/music-${sha(JSON.stringify({ cues, d: duration.toFixed(2), bpm, v: 1 })).slice(0, 10)}.wav`;
+  const { cues, duration, bpm, style } = musicCues(p);
+  return `audio/music-${sha(JSON.stringify({ cues, d: duration.toFixed(2), bpm, style, v: 3, track: p.musicVariant ?? 0 })).slice(0, 10)}.wav`;
 };
 
 /** Compose the music bed for the current cut if it isn't there yet (the sidecar takes ~20 s per minute). */
-export async function ensureMusic(p: Project, signal?: AbortSignal): Promise<string | null> {
+export async function ensureMusic(p0: Project, signal?: AbortSignal): Promise<string | null> {
+  const p = onBeat(p0);
   if (!loadSettings().render.music || !p.scenes.length) return null;
   const rel = musicRel(p);
   const abs = path.join(projectDir(p.id), rel);
   if (fs.existsSync(abs)) return rel;
-  const { cues, duration, bpm } = musicCues(p);
+  const { cues, duration, bpm, style } = musicCues(p);
   log("music", `composing ${duration.toFixed(1)}s at ${bpm} bpm: ${cues.map((c) => `${c.kind}@${c.t.toFixed(1)}`).join(" ")}`, "info", p.id);
-  const r = await speech.music(abs, duration, cues, signal, bpm);
+  const r = await speech.music(abs, duration, cues, signal, bpm, style, p.musicVariant ?? 0);
   log("music", `composed in ${(r.ms / 1000).toFixed(1)}s`, "info", p.id);
   return rel;
 }
@@ -97,38 +151,84 @@ export const transitionSec = () => {
   return r.transition === "none" ? 0 : r.transitionSec;
 };
 
+/** The project's most recently composed soundtrack (audio/music-*.wav), or null. */
+function latestMusic(id: string): string | null {
+  const dir = path.join(projectDir(id), "audio");
+  if (!fs.existsSync(dir)) return null;
+  const files = fs.readdirSync(dir).filter((f) => /^music-.*\.wav$/.test(f));
+  files.sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs);
+  return files.length ? `audio/${files[0]}` : null;
+}
+
+/**
+ * Music is on by default, so the preview should have it too, not only exports: once a project has been quiet for a
+ * few seconds (no storyboard being written), the current cut's soundtrack is composed and the preview rewritten.
+ */
+const musicTimers = new Map<string, NodeJS.Timeout>();
+const composing = new Set<string>();
+function scheduleMusic(id: string) {
+  clearTimeout(musicTimers.get(id));
+  musicTimers.set(
+    id,
+    setTimeout(async () => {
+      musicTimers.delete(id);
+      const p = getProject(id);
+      if (!p || p.status !== "ready" || composing.has(id)) return;
+      composing.add(id);
+      try {
+        if (await ensureMusic(p)) writePreview(getProject(id) ?? p);
+      } catch (e) {
+        log("music", `preview soundtrack skipped: ${(e as Error).message}`, "warn", id);
+      } finally {
+        composing.delete(id);
+      }
+    }, 5000),
+  );
+}
+
 /** Writes preview/index.html for the in-app player. Cheap; call after every change. */
-export function writePreview(p: Project) {
+export function writePreview(p0: Project) {
+  const p = onBeat(p0);
   const fps = loadSettings().render.fps;
   const assets = new Map(p.assets.map((a) => [a.id, a]));
   const whoosh = ensureWhoosh(p);
-  const music = loadSettings().render.music && p.scenes.length ? musicRel(p) : null;
+  const want = loadSettings().render.music && p.scenes.length ? musicRel(p) : null;
+  const have = !!want && fs.existsSync(path.join(projectDir(p.id), want));
+  // The soundtrack is composed for the exact cut; until this cut's is ready, the preview plays the latest one.
+  const music = have ? want : want ? latestMusic(p.id) : null;
+  if (want && !have) scheduleMusic(p.id);
+  const lib = registryIncluder();
   const { html, duration } = buildFilmDoc(p, {
+    include: lib.include,
     fps,
     transitionSec: transitionSec(),
     runtimeSrc: "/hf-runtime.js",
     assetUrl: (id) => (assets.has(id) ? `../${assets.get(id)!.file}` : null),
     audioUrl: (f) => `../${f}`,
     whooshUrl: `../${whoosh}`,
-    musicUrl: music && fs.existsSync(path.join(projectDir(p.id), music)) ? `../${music}` : undefined,
+    musicUrl: music ? `../${music}` : undefined,
     sfx: sfxCues(p, transitionSec()).map((c) => ({ url: `../${c.file}`, at: c.at, dur: c.dur, gain: c.gain })),
   });
   const dir = path.join(projectDir(p.id), "preview");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), html);
+  lib.copyTo(dir);
   return { file: path.join(dir, "index.html"), duration };
 }
 
 /** Writes a render-ready copy of the full film (no runtime tag; the CLI injects its own). Used by review. */
-export function writeFilmProject(p: Project) {
+export function writeFilmProject(p0: Project) {
+  const p = onBeat(p0);
   const fps = loadSettings().render.fps;
   const dir = path.join(projectDir(p.id), "film");
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const assets = new Map(p.assets.map((a) => [a.id, a]));
+  const lib = registryIncluder();
   const { html, duration } = buildFilmDoc(p, {
     fps,
     transitionSec: transitionSec(),
+    include: lib.include,
     assetUrl: (id) => {
       const a = assets.get(id);
       if (!a) return null;
@@ -143,6 +243,7 @@ export function writeFilmProject(p: Project) {
     },
   });
   fs.writeFileSync(path.join(dir, "index.html"), html);
+  lib.copyTo(dir);
   return { dir, duration };
 }
 
@@ -161,9 +262,11 @@ function prepareScenes(p: Project, quality: string): SceneJob[] {
   const assets = new Map(p.assets.map((a) => [a.id, a]));
   return p.scenes.map((scene, i) => {
     const used: Array<{ src: string; name: string }> = [];
+    const lib = registryIncluder();
     const html = buildSceneDoc(p, i, {
       fps,
       transitionSec: T,
+      include: lib.include,
       assetUrl: (id) => {
         const a = assets.get(id);
         if (!a) return null;
@@ -173,7 +276,7 @@ function prepareScenes(p: Project, quality: string): SceneJob[] {
         return name;
       },
     });
-    const key = sha([html, quality, fps, s.render.gpuEncode, ...used.map((u) => u.name)].join("|")).slice(0, 24);
+    const key = sha([html, quality, fps, s.render.gpuEncode, ...used.map((u) => u.name), ...lib.names()].join("|")).slice(0, 24);
     const dir = path.join(SCENE_CACHE, key);
     const mp4 = path.join(dir, "scene.mp4");
     const cached = fs.existsSync(mp4);
@@ -181,6 +284,7 @@ function prepareScenes(p: Project, quality: string): SceneJob[] {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, "index.html"), html);
       for (const u of used) fs.copyFileSync(u.src, path.join(dir, u.name));
+      lib.copyTo(dir);
     }
     return { id: scene.id, dir, mp4, cached };
   });
@@ -224,7 +328,8 @@ function renderScene(j: SceneJob, quality: string, workers: number | "auto", sig
 }
 
 /** Render every shot into the cache in the background (no job lock): Export then only mixes. */
-export async function prerenderScenes(p: Project) {
+export async function prerenderScenes(p0: Project) {
+  const p = onBeat(p0);
   const quality = loadSettings().render.quality;
   const jobs = prepareScenes(p, quality).filter((j) => !j.cached);
   const parallel = renderParallel(jobs.length);
@@ -235,7 +340,42 @@ export async function prerenderScenes(p: Project) {
   log("render", `pre-render done (${jobs.length} shots)`, "info", p.id);
 }
 
-export async function renderFilm(p: Project, opts: { quality?: string; signal?: AbortSignal } = {}) {
+/** The folder holding one scene's standalone page (index.html + its assets), exactly as renders use it. */
+export function sceneDir(p0: Project, sceneId: string): { dir: string; length: number } {
+  const p = onBeat(p0);
+  const i = p.scenes.findIndex((s) => s.id === sceneId);
+  if (i < 0) throw Object.assign(new Error("scene not found"), { statusCode: 404 });
+  const tl = filmTimeline(p, transitionSec());
+  return { dir: prepareScenes(p, loadSettings().render.quality)[i].dir, length: tl[i].end - tl[i].start };
+}
+
+/**
+ * Rendered clips of some scenes (all when `ids` is empty), for frame review. They come from the export's own
+ * cache at the export's quality: reviewing renders nothing Export won't reuse.
+ */
+export async function renderSceneClips(p0: Project, ids: string[] = [], opts: { signal?: AbortSignal; onDone?: (done: number, todo: number) => void } = {}) {
+  const p = onBeat(p0);
+  const quality = loadSettings().render.quality;
+  const T = transitionSec();
+  const tl = filmTimeline(p, T);
+  const want = new Set(ids);
+  const jobs = prepareScenes(p, quality)
+    .map((j, i) => ({ ...j, length: tl[i].end - tl[i].start }))
+    .filter((j) => !want.size || want.has(j.id));
+  const todo = jobs.filter((j) => !j.cached);
+  const parallel = renderParallel(todo.length);
+  const w = loadSettings().render.workers;
+  const workers = w === "auto" ? Math.max(1, Math.floor(4 / parallel)) : w;
+  let done = 0;
+  await pool(todo, parallel, async (j) => {
+    await renderScene(j, quality, workers, opts.signal);
+    opts.onDone?.(++done, todo.length);
+  });
+  return jobs.map((j) => ({ id: j.id, mp4: j.mp4, length: j.length }));
+}
+
+export async function renderFilm(p0: Project, opts: { quality?: string; signal?: AbortSignal } = {}) {
+  const p = onBeat(p0);
   const s = loadSettings();
   const quality = opts.quality ?? s.render.quality;
   const draft = quality === "draft";
@@ -290,7 +430,7 @@ export async function renderFilm(p: Project, opts: { quality?: string; signal?: 
     .map((sc, i) => ({ sc, start: tl[i].start }))
     .filter((x) => x.sc.audio && fs.existsSync(abs(x.sc.audio.file)))
     .map((x) => ({ file: x.sc.audio!.file, at: x.start + VO_OFFSET, gain: film ? 1.6 : 1, dur: x.sc.audio!.duration }));
-  // Effects bus: the generated sound design (footage clips are silent: online clips carry other people's music).
+  // Effects bus: the generated sound design (a clip's own sound is mixed in only when it has one).
   const fx: AudioCue[] = sfxCues(p, T).filter((c) => fs.existsSync(abs(c.file)));
   if (!film) {
     const sw = whooshCues(p, T);

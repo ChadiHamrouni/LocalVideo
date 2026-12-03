@@ -1,0 +1,18 @@
+{
+  "_note": "What each beat label means. Labels describe a beat's job; they impose no order: the video's direction (written from the user's request) decides the structure.",
+  "hook": "an opening that makes people want to keep watching",
+  "problem": "a pain, need or question the video answers",
+  "reveal": "the subject is introduced or shown",
+  "feature": "one thing the subject does or offers",
+  "demo": "the subject shown in use",
+  "proof": "evidence: a result, a number, a fact",
+  "point": "one idea, explained",
+  "example": "a concrete case of an idea",
+  "recap": "what to remember",
+  "setup": "who, where, what they want",
+  "turn": "what changes",
+  "ending": "how it ends",
+  "step": "one step in a process",
+  "result": "what you end up with",
+  "cta": "the call to action the brief gives (only when there is one)"
+}

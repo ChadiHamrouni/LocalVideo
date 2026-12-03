@@ -92,12 +92,17 @@ export function NewVideoPage({ created }: { created: (id: string) => void }) {
       >
         <Icon name="upload" size={22} />
         <div className="grow">
-          <div>Drop screenshots or screen recordings</div>
-          <div className="small subtle">They become product shots with camera moves. A vision model describes them for the script.</div>
+          <div>Drop photos, clips or screenshots of your subject</div>
+          <div className="small subtle">They become shots with camera moves. A vision model describes them for the script.</div>
         </div>
         <span className="btn sm">Browse</span>
         <input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => add(e.target.files)} />
       </label>
+      {files.length === 0 && (
+        <p className="small muted" style={{ marginTop: 10 }}>
+          Tip: without media, the video is drawn with words and icons. A few photos of your product, place or people make it look like yours.
+        </p>
+      )}
       {files.length > 0 && (
         <div className="chips">
           {files.map((f, i) => (

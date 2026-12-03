@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- LocalReel: an L beside a final l drawn as a strip of film (the wordmark's last letter). Shapes only, no font. -->
+  <defs>
+    <radialGradient id="bg" cx="0.3" cy="0.2" r="0.9">
+      <stop offset="0" stop-color="#15252e"/><stop offset="1" stop-color="#070b0f"/>
+    </radialGradient>
+    <mask id="holes">
+      <rect width="512" height="512" fill="#fff"/>
+      <g fill="#000">
+        <rect x="337" y="138" width="29" height="34" rx="6"/>
+        <rect x="337" y="201" width="29" height="34" rx="6"/>
+        <rect x="337" y="264" width="29" height="34" rx="6"/>
+        <rect x="337" y="327" width="29" height="34" rx="6"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <path d="M151 148 H201 V322 H287 V372 H151 Z" fill="#eef3f6"/>
+  <rect x="311" y="112" width="80" height="264" rx="14" fill="#22d3ee" mask="url(#holes)"/>
+</svg>

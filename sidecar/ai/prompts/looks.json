@@ -1,30 +1,157 @@
 {
   "hype": {
+    "key": "E3",
     "style": "fast: mostly 1-2 beat shots, hard cuts, flashes, whips and glitches, crash zooms, handheld; slam text.",
-    "music": "aggressive hybrid trailer music, pounding drums, distorted synth bass, intense energy, risers and huge hits, 128 bpm"
+    "music": "aggressive hybrid trailer music, pounding drums, distorted synth bass, intense energy, risers and huge hits, 128 bpm",
+    "transitions": [
+      "flash",
+      "whip-left",
+      "glitch",
+      "zoom",
+      "whip-right",
+      "cut"
+    ],
+    "film": {
+      "cut_sec": 1.0,
+      "accents": [
+        "flash",
+        "whip-left",
+        "glitch",
+        "whip-right",
+        "zoom"
+      ],
+      "slow_motion_cuts": 1,
+      "fast_action": true
+    }
   },
   "cinematic": {
+    "key": "D3",
     "style": "epic and controlled: 2-4 beat shots, slow dolly/orbit/crane moves, cuts and dissolves, few words, wide letterbox feel.",
-    "music": "epic cinematic trailer music for a supercar reveal, pulsing synth bass, huge drums, rising tension, powerful hits, 92 bpm"
+    "music": "epic cinematic trailer music for a supercar reveal, pulsing synth bass, huge drums, rising tension, powerful hits, 92 bpm",
+    "transitions": [
+      "dissolve",
+      "blur",
+      "blur-cut",
+      "dissolve",
+      "fade-black"
+    ],
+    "film": {
+      "cut_sec": 1.45,
+      "accents": [
+        "blur",
+        "dissolve",
+        "whip-left",
+        "blur-cut"
+      ],
+      "slow_motion_cuts": 2,
+      "fast_action": false
+    }
   },
   "noir": {
+    "key": "C3",
     "style": "moody black and white: slow push-ins, rack focus, dutch angles, fade-black and dissolves, serif statements.",
-    "music": "dark moody cinematic music, deep cello drones, slow heavy drums, suspense, 84 bpm"
+    "music": "dark moody cinematic music, deep cello drones, slow heavy drums, suspense, 84 bpm",
+    "transitions": [
+      "dissolve",
+      "fade-black",
+      "blur-cut"
+    ],
+    "film": {
+      "cut_sec": 1.6,
+      "accents": [
+        "dissolve",
+        "blur-cut",
+        "blur"
+      ],
+      "slow_motion_cuts": 2,
+      "fast_action": false
+    }
   },
   "dreamy": {
+    "key": "F3",
     "style": "soft and floating: 3-6 beat shots, slow drifts, blur and dissolve transitions, gentle words.",
-    "music": "dreamy ambient synthwave, warm pads, soft pulsing beat, airy and emotional, 88 bpm"
+    "music": "dreamy ambient synthwave, warm pads, soft pulsing beat, airy and emotional, 88 bpm",
+    "transitions": [
+      "blur",
+      "dissolve",
+      "fade"
+    ],
+    "film": {
+      "cut_sec": 1.7,
+      "accents": [
+        "blur",
+        "dissolve",
+        "fade"
+      ],
+      "slow_motion_cuts": 2,
+      "fast_action": false
+    }
   },
   "retro": {
+    "key": "G3",
     "style": "playful 80s energy: pixel and glitch transitions, zooms, marquee and stacked type.",
-    "music": "80s synthwave, retro drum machine, arpeggiated synths, driving bassline, 112 bpm"
+    "music": "80s synthwave, retro drum machine, arpeggiated synths, driving bassline, 112 bpm",
+    "transitions": [
+      "pixel",
+      "glitch",
+      "zoom",
+      "squeeze"
+    ],
+    "film": {
+      "cut_sec": 1.2,
+      "accents": [
+        "pixel",
+        "glitch",
+        "zoom",
+        "squeeze"
+      ],
+      "slow_motion_cuts": 1,
+      "fast_action": false
+    }
   },
   "editorial": {
+    "key": "B3",
     "style": "magazine-like: collages, outline and stacked type, wipes and covers, measured pace.",
-    "music": "minimal modern electronic music, clean punchy beat, elegant piano and synth, 96 bpm"
+    "music": "minimal modern electronic music, clean punchy beat, elegant piano and synth, 96 bpm",
+    "transitions": [
+      "wipe",
+      "cover",
+      "diagonal",
+      "squeeze"
+    ],
+    "film": {
+      "cut_sec": 1.4,
+      "accents": [
+        "wipe",
+        "cover",
+        "squeeze",
+        "diagonal"
+      ],
+      "slow_motion_cuts": 2,
+      "fast_action": false
+    }
   },
   "clean": {
+    "key": "A3",
     "style": "modern product launch: crisp cuts and whips, push-ins, clean statements.",
-    "music": "modern uplifting electronic product launch music, driving beat, bright synths, 104 bpm"
+    "music": "modern uplifting electronic product launch music, driving beat, bright synths, 104 bpm",
+    "transitions": [
+      "whip-left",
+      "zoom",
+      "cover",
+      "whip-right",
+      "blur"
+    ],
+    "film": {
+      "cut_sec": 1.3,
+      "accents": [
+        "whip-left",
+        "zoom",
+        "blur",
+        "flash"
+      ],
+      "slow_motion_cuts": 2,
+      "fast_action": false
+    }
   }
 }

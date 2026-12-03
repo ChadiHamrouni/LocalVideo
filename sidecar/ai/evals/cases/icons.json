@@ -1,0 +1,609 @@
+{
+ "about": "Things a film plan lists for the 8 test requests (and a few more), with the film icons a person would accept; ok: [] means no icon should be shown (a mood or slogan, not a thing).",
+ "cases": [
+  {
+   "thing": "sourdough loaf",
+   "ok": [
+    "croissant",
+    "wheat",
+    "sandwich"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "an oven",
+   "ok": [
+    "microwave",
+    "heater",
+    "flame",
+    "cooking-pot",
+    "chef-hat",
+    "refrigerator"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "flour",
+   "ok": [
+    "wheat"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "a baker",
+   "ok": [
+    "chef-hat"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "pastries",
+   "ok": [
+    "croissant",
+    "cake-slice",
+    "dessert",
+    "cookie",
+    "cake",
+    "donut"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "morning coffee",
+   "ok": [
+    "coffee",
+    "cup-soda"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "early morning at 5am",
+   "ok": [
+    "sunrise",
+    "alarm-clock",
+    "clock",
+    "clock-5",
+    "sun"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "Saturday",
+   "ok": [
+    "calendar",
+    "calendar-days",
+    "calendar-1"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "a warm kitchen",
+   "ok": [
+    "cooking-pot",
+    "chef-hat",
+    "flame",
+    "utensils",
+    "microwave",
+    "refrigerator"
+   ],
+   "group": "bakery"
+  },
+  {
+   "thing": "running shoes",
+   "ok": [
+    "sport-shoe",
+    "footprints"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "a runner",
+   "ok": [
+    "person-running",
+    "footprints"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "rest day",
+   "ok": [
+    "bed",
+    "bed-double",
+    "sofa",
+    "armchair",
+    "person-sitting",
+    "coffee",
+    "moon"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "a stopwatch",
+   "ok": [
+    "timer",
+    "watch",
+    "alarm-clock",
+    "clock"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "a weekly training plan",
+   "ok": [
+    "calendar",
+    "calendar-days",
+    "calendar-1",
+    "clipboard-list",
+    "notebook"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "heart rate",
+   "ok": [
+    "heart-pulse",
+    "activity",
+    "heart"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "tracking progress",
+   "ok": [
+    "trending-up",
+    "chart-line",
+    "chart-column-increasing",
+    "activity",
+    "chart-spline"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "a water bottle",
+   "ok": [
+    "glass-water",
+    "droplet",
+    "droplets",
+    "milk",
+    "cup-soda"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "a running track",
+   "ok": [
+    "route",
+    "road",
+    "footprints",
+    "map",
+    "flag"
+   ],
+   "group": "coach"
+  },
+  {
+   "thing": "clean water",
+   "ok": [
+    "droplet",
+    "droplets",
+    "glass-water",
+    "waves-horizontal"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "a donation",
+   "ok": [
+    "hand-heart",
+    "heart-handshake",
+    "hand-coins",
+    "piggy-bank",
+    "coins",
+    "gift",
+    "hand-helping"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "a village",
+   "ok": [
+    "house",
+    "house-heart",
+    "tent",
+    "trees",
+    "users",
+    "building",
+    "castle",
+    "houses",
+    "tent-tree"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "children",
+   "ok": [
+    "baby",
+    "users",
+    "users-round",
+    "persons-holding-hands"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "a drought",
+   "ok": [
+    "sun",
+    "thermometer-sun",
+    "sun-dim",
+    "flame"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "money",
+   "ok": [
+    "coins",
+    "banknote",
+    "dollar-sign",
+    "hand-coins",
+    "wallet",
+    "piggy-bank",
+    "circle-dollar-sign",
+    "currency"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "the world map",
+   "ok": [
+    "globe",
+    "earth",
+    "map",
+    "map-pin"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "a family",
+   "ok": [
+    "users",
+    "users-round",
+    "baby",
+    "persons-holding-hands",
+    "house-heart",
+    "user-group"
+   ],
+   "group": "charity"
+  },
+  {
+   "thing": "a knight",
+   "ok": [
+    "sword",
+    "swords",
+    "shield",
+    "castle",
+    "chess-knight"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "a video game controller",
+   "ok": [
+    "gamepad",
+    "gamepad-2",
+    "joystick"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "a castle",
+   "ok": [
+    "castle",
+    "chess-rook",
+    "landmark"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "gold coins",
+   "ok": [
+    "coins",
+    "circle-dollar-sign",
+    "badge-dollar-sign",
+    "bitcoin"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "a boss monster",
+   "ok": [
+    "skull",
+    "ghost",
+    "bug",
+    "swords",
+    "flame",
+    "bot",
+    "worm",
+    "rat"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "a health bar",
+   "ok": [
+    "heart",
+    "heart-pulse",
+    "battery",
+    "battery-low",
+    "activity"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "a release date",
+   "ok": [
+    "calendar",
+    "calendar-days",
+    "calendar-1",
+    "rocket",
+    "calendars"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "a forest",
+   "ok": [
+    "trees",
+    "tree-pine",
+    "tree-deciduous",
+    "leaf",
+    "sprout"
+   ],
+   "group": "game"
+  },
+  {
+   "thing": "chat messages",
+   "ok": [
+    "message-circle",
+    "message-square",
+    "messages-square",
+    "mail",
+    "messages-circle"
+   ],
+   "group": "saas"
+  },
+  {
+   "thing": "a to-do list",
+   "ok": [
+    "list-todo",
+    "list-checks",
+    "clipboard-list",
+    "notebook-pen",
+    "clipboard-check",
+    "square-check-big"
+   ],
+   "group": "saas"
+  },
+  {
+   "thing": "a small team",
+   "ok": [
+    "users",
+    "users-round",
+    "user-group",
+    "handshake",
+    "users-round-collaboration",
+    "user-round-group"
+   ],
+   "group": "saas"
+  },
+  {
+   "thing": "a leaf",
+   "ok": [
+    "leaf",
+    "sprout",
+    "leafy-green"
+   ],
+   "group": "teacher"
+  },
+  {
+   "thing": "sunlight",
+   "ok": [
+    "sun",
+    "sun-medium",
+    "sunrise",
+    "sunset"
+   ],
+   "group": "teacher"
+  },
+  {
+   "thing": "water",
+   "ok": [
+    "droplet",
+    "droplets",
+    "glass-water",
+    "waves-horizontal"
+   ],
+   "group": "teacher"
+  },
+  {
+   "thing": "carbon dioxide",
+   "ok": [
+    "cloud",
+    "wind",
+    "atom",
+    "factory",
+    "cloudy"
+   ],
+   "group": "teacher"
+  },
+  {
+   "thing": "sugar",
+   "ok": [
+    "candy",
+    "cookie",
+    "cake-slice",
+    "candy-cane",
+    "dessert",
+    "lollipop"
+   ],
+   "group": "teacher"
+  },
+  {
+   "thing": "a plant",
+   "ok": [
+    "sprout",
+    "leaf",
+    "flower",
+    "flower-2",
+    "trees",
+    "tree-deciduous",
+    "shrub",
+    "leafy-green",
+    "plant-pot"
+   ],
+   "group": "teacher"
+  },
+  {
+   "thing": "a student",
+   "ok": [
+    "graduation-cap",
+    "school",
+    "book-open",
+    "backpack",
+    "notebook"
+   ],
+   "group": "teacher"
+  },
+  {
+   "thing": "revenue growth",
+   "ok": [
+    "trending-up",
+    "chart-line",
+    "chart-column-increasing",
+    "banknote",
+    "chart-spline",
+    "dollar-sign",
+    "chart-bar-increasing",
+    "chart-no-axes-column-increasing"
+   ],
+   "group": "cfo"
+  },
+  {
+   "thing": "paying customers",
+   "ok": [
+    "users",
+    "users-round",
+    "shopping-cart",
+    "credit-card",
+    "wallet"
+   ],
+   "group": "cfo"
+  },
+  {
+   "thing": "investors",
+   "ok": [
+    "briefcase",
+    "handshake",
+    "landmark",
+    "banknote",
+    "coins",
+    "briefcase-business",
+    "hand-coins",
+    "chart-candlestick"
+   ],
+   "group": "cfo"
+  },
+  {
+   "thing": "a podcast microphone",
+   "ok": [
+    "mic",
+    "mic-vocal",
+    "audio-lines",
+    "radio",
+    "headphones"
+   ],
+   "group": "podcast"
+  },
+  {
+   "thing": "headphones",
+   "ok": [
+    "headphones",
+    "headset"
+   ],
+   "group": "podcast"
+  },
+  {
+   "thing": "two friends talking",
+   "ok": [
+    "users",
+    "messages-square",
+    "message-circle",
+    "handshake",
+    "users-round",
+    "speech"
+   ],
+   "group": "podcast"
+  },
+  {
+   "thing": "a dog",
+   "ok": [
+    "dog",
+    "paw-print",
+    "bone"
+   ],
+   "group": "misc"
+  },
+  {
+   "thing": "a pizza",
+   "ok": [
+    "pizza"
+   ],
+   "group": "misc"
+  },
+  {
+   "thing": "hope waits for action",
+   "ok": [],
+   "group": "charity"
+  },
+  {
+   "thing": "no mercy",
+   "ok": [],
+   "group": "game"
+  },
+  {
+   "thing": "pure determination",
+   "ok": [],
+   "group": "coach"
+  },
+  {
+   "thing": "everything changes now",
+   "ok": [],
+   "group": "saas"
+  },
+  {
+   "thing": "an unforgettable experience",
+   "ok": [],
+   "group": "saas"
+  },
+  {
+   "thing": "the magic happens",
+   "ok": [],
+   "group": "bakery"
+  },
+  {
+   "thing": "a golden glow",
+   "ok": [],
+   "group": "bakery"
+  }
+ ],
+ "requests": {
+  "bakery": "Square ad for our bakery Crumb & Co: fresh sourdough every Saturday morning, baked since 5am. Warm and cozy.",
+  "coach": "Instagram reel for my running club: 5 tips to start running. Start slow, run 3 times a week, rest days matter, get good shoes, track your progress.",
+  "charity": "A moving film for our water charity: 1 in 10 people lack clean water near home. A well costs $5,000 and serves 500 people for 20 years.",
+  "game": "Trailer for my pixel-art platformer Moss Knight, out on Steam May 12. Retro, punchy, 8-bit vibes.",
+  "saas": "We're launching Brightdesk, a shared planner for small teams that turns chat messages into tasks with one click.",
+  "teacher": "Explain photosynthesis to 14 year olds: light, water and CO2 go in, sugar and oxygen come out, in the chloroplasts.",
+  "cfo": "Quarterly update for our investors: revenue grew 38% to $4.2M, 1,200 paying customers, churn down, gross margin 81%.",
+  "podcast": "A video about my podcast where two friends talk about lessons from their week.",
+  "misc": "A short video about everyday life: pets, food and getting around town."
+ }
+}

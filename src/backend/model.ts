@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-export const PURPOSES = ["hook", "problem", "reveal", "feature", "demo", "proof", "cta"] as const;
-export type Purpose = (typeof PURPOSES)[number];
-
 export const Aspect = z.enum(["16:9", "9:16", "1:1"]);
 export type Aspect = z.infer<typeof Aspect>;
 
@@ -13,6 +10,10 @@ export const ASPECT_SIZE: Record<Aspect, { width: number; height: number }> = {
 };
 
 export const Brief = z.object({
+  /** How this video should go (structure, pacing, mood), written by the planner from the user's request. */
+  direction: z.string().default(""),
+  /** The user's own request, word for word: the source of every fact the video states. */
+  request: z.string().default(""),
   product: z.string().min(1),
   description: z.string().min(1),
   features: z.array(z.string()).default([]),
@@ -38,7 +39,12 @@ export const Theme = z.object({
   /** Strength of the ambient background glow, 0 (flat) to 1 (vivid). */
   glow: z.number().min(0).max(1).default(0.55),
   /** Whole-film visual style: grade, overlays, typography and music tempo. See LOOKS. */
-  look: z.enum(["clean", "cinematic", "hype", "noir", "dreamy", "retro", "editorial"]).default("clean"),
+  /** The look's id (sidecar/ai/prompts/looks.json); the renderer draws the ones it knows, others as "clean". */
+  look: z.string().default("clean"),
+  /** Design preset: typeface pairing, background system and entrances (render/design.ts). "" = the classic dark style. */
+  design: z.string().default(""),
+  /** Light or dark page: templates draw lines, cards and glass in the text's ink color (--ink). */
+  mode: z.enum(["dark", "light"]).default("dark"),
 });
 export type Theme = z.infer<typeof Theme>;
 
@@ -51,7 +57,7 @@ export const Asset = z.object({
   /** Filled by the vision model. */
   caption: z.string().default(""),
   category: z.string().default(""),
-  /** Provenance for media found on the web: shown on screen as a credit line, kept with the project. */
+  /** Provenance (credit line shown on screen, source, license), kept with the project. */
   credit: z.string().default(""),
   source: z.string().default(""),
   license: z.string().default(""),
@@ -73,7 +79,8 @@ export const Narration = z.object({
 export type Narration = z.infer<typeof Narration>;
 
 export const Issue = z.object({
-  source: z.enum(["validator", "check", "vision", "audio"]),
+  /** check: page layout and timing checks; frames: OCR/CLIP/pixel checks of rendered frames; vision: the VLM. */
+  source: z.enum(["validator", "check", "frames", "vision", "audio"]),
   severity: z.enum(["info", "warning", "error"]),
   message: z.string(),
 });
@@ -116,8 +123,11 @@ export const TRANSITION_IDS = Object.keys(TRANSITIONS) as [TransitionId, ...Tran
 export const Scene = z.object({
   transition: z.preprocess((v) => (v === "swoosh-up" ? "blur" : v), z.enum(TRANSITION_IDS).default("blur")),
   id: z.string(),
-  purpose: z.enum(PURPOSES),
+  /** What the beat does (the AI service's labels, sidecar/ai/agents/helpers/director.py). */
+  purpose: z.string(),
   message: z.string(),
+  /** What the viewer sees in this beat, as the director imagined it (used to find a visual). */
+  visual: z.string().default(""),
   block: z.string(),
   props: z.record(z.string(), z.any()),
   narration: z.string().default(""),
@@ -154,10 +164,12 @@ export const Project = z.object({
   scenes: z.array(Scene).default([]),
   status: z.enum(["draft", "planning", "voicing", "ready", "rendering", "error"]).default("draft"),
   lastRender: z.object({ file: z.string(), at: z.number(), seconds: z.number() }).optional(),
-  /** Film mode: generated sound design (impacts, risers, whooshes), clip audio and a treated trailer voice. */
+  /** Film mode: generated sound design (impacts, whooshes, a sub-bass drop), clip audio and a treated trailer voice. */
   audioStyle: z.enum(["plain", "film"]).default("plain"),
   /** A music track made for this cut (e.g. MusicGen), used instead of the procedural composer. */
   musicTrack: z.object({ file: z.string(), bpm: z.number(), offset: z.number().default(0) }).optional(),
+  /** Which of the procedural composer's tracks plays (key and chord progressions; 0 = the look's first). */
+  musicVariant: z.number().int().min(0).default(0),
   /** Narrator override for this project (the Settings voice otherwise). */
   narrator: z.object({ voice: z.string(), speed: z.number().min(0.5).max(2) }).optional(),
   /** The project's conversation with the editing assistant; replayed to the model for context. */

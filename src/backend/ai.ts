@@ -69,17 +69,40 @@ export const BriefOut = z.object({
   features: z.array(z.string()),
   audience: z.string(),
   tone: z.string(),
+  direction: z.string().default(""),
+  request: z.string().default(""),
+  cta: z.string().default(""),
+  url: z.string().default(""),
+  /** Colors and look picked for the subject (a full theme, merged under any theme the caller sent). */
+  theme: z.record(z.string(), z.any()).default({}),
 });
 
 export const ai = {
   health: async () => {
     const r = await fetch(`${base()}/health`, { signal: AbortSignal.timeout(3000) });
-    return (await r.json()) as { ok: boolean; langchain?: string };
+    return (await r.json()) as { ok: boolean; langchain?: string; models?: string[] };
   },
   brief: (prompt: string, durationSec: number) => post<z.infer<typeof BriefOut>>("/brief", { prompt, durationSec }),
-  testRole: (role: string) => post<{ ms: number; output: unknown; model: string }>("/test-role", { role }),
   visionReview: (image: string, message: string, signal?: AbortSignal) =>
     post<{ text_cut_off: boolean; overlapping: boolean; hard_to_read: boolean; mostly_empty: boolean; on_message: boolean; note: string }>("/vision/review", { image, message }, signal),
+  /** OCR + CLIP judgments of sampled scene frames (no language model). */
+  reviewFrames: (
+    scenes: Array<{ id: string; frames: Array<{ t: number; path: string }>; settled: number; until: number; text: string; holds?: boolean }>,
+    signal?: AbortSignal,
+  ) =>
+    post<{ scenes: Array<{ id: string; findings: Array<{ severity: "info" | "warning" | "error"; message: string }>; flagged: number | null;
+      metrics?: { detail: number; motion: number | null; text: number; sim_prev?: number } }> }>(
+      "/frames/review",
+      { scenes },
+      signal,
+    ),
+  /** One look at the video: a contact sheet and a verdict per scene from the vision model (sidecar media/look.py). */
+  look: (projectId: string, frames?: Array<{ id: string; path: string }>, signal?: AbortSignal) =>
+    post<{ verdicts: Array<{ n: number; id: string; problem: string; fix: string }>; overall: string; text: string }>("/look", { projectId, frames }, signal),
+  /** CLIP vectors for texts and image files (one shared space). */
+  /** What each template is for (descriptions and beat purposes live in the AI service), for the editor's template list. */
+  templates: () => post<Record<string, { purposes?: string[]; description?: string }>>("/templates", {}),
+  clipEmbed: (texts: string[], images: string[] = []) => post<{ texts: number[][]; images: number[][] }>("/clip/embed", { texts, images }),
   describe: (image: string, product: string, signal?: AbortSignal) => post<{ category: string; caption: string }>("/vision/describe", { image, product }, signal),
   storyboard: (projectId: string, signal?: AbortSignal) => job("storyboard", {}, projectId, signal),
   editScene: (projectId: string, sceneId: string, instruction: string, signal?: AbortSignal) => job("edit", { sceneId, instruction }, projectId, signal),

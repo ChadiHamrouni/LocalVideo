@@ -36,13 +36,13 @@ console.log("health:", JSON.stringify({ ollama: health.ollama.ok, sidecar: healt
 const p = await api("POST", "/api/projects", {
   aspect: "16:9",
   brief: {
-    product: "LocalReel",
-    description: "A desktop app that turns any project into a polished launch video using small local AI models. No cloud, no subscription.",
-    features: ["Writes the storyboard and voice-over with a local LLM", "Renders crisp motion graphics from HTML", "Listens back to its own narration and fixes mistakes", "Runs on an 8 GB laptop GPU"],
-    audience: "indie developers",
+    product: "Brightdesk",
+    description: "A shared planner for small teams that turns chat messages into scheduled tasks.",
+    features: ["Turns a message into a task in one click", "Shows the whole week on one board", "Reminds the right person before a deadline"],
+    audience: "small teams",
     tone: "confident, warm, concise",
-    cta: "Download it free on GitHub",
-    url: "github.com/localreel",
+    cta: "Try it free",
+    url: "example.com/brightdesk",
     durationSec: 30,
   },
 });

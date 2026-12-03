@@ -18,9 +18,13 @@ const COMMON_CHROME = [
   "/usr/bin/google-chrome",
 ];
 
+/** The Chrome renders use: the one set in Settings, else an installed Chrome (undefined: HyperFrames downloads its own). */
+export function browserPath(): string | undefined {
+  return loadSettings().render.browserPath || COMMON_CHROME.find((p) => fs.existsSync(p));
+}
+
 function hfEnv(): NodeJS.ProcessEnv {
-  const s = loadSettings();
-  const browser = s.render.browserPath || COMMON_CHROME.find((p) => fs.existsSync(p));
+  const browser = browserPath();
   return {
     ...process.env,
     HYPERFRAMES_NO_TELEMETRY: "1",
@@ -55,12 +59,48 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Nod
     child.stderr.on("data", (b) => onData(b, "err"));
     child.on("error", reject);
     child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
-    opts.signal?.addEventListener("abort", () => child.kill());
+    opts.signal?.addEventListener("abort", () => killTree(child.pid, () => child.kill()));
   });
 }
 
+/**
+ * Stop a process AND everything it started. On Windows `child.kill()` ends only the process itself: a cancelled
+ * HyperFrames render or snapshot left its headless Chromes running (13 of them, ~2 GB, after a few cancels).
+ */
+export function killTree(pid: number | undefined, fallback: () => void) {
+  if (!pid) return fallback();
+  if (process.platform === "win32") {
+    const k = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    k.on("error", fallback);
+  } else {
+    try {
+      process.kill(-pid, "SIGKILL"); // a detached child leads its own group
+    } catch {
+      fallback();
+    }
+  }
+}
+
+/**
+ * One HyperFrames process at a time: each one drives its own headless Chromes, and a film's background pre-render,
+ * the agent's stills and its frame checks running together took a 16 GB laptop out of memory (VS Code froze, ffmpeg
+ * could not allocate). Work waits its turn instead; a cancelled waiter leaves the queue.
+ */
+let hfQueue: Promise<unknown> = Promise.resolve();
 export function hyperframes(args: string[], opts: { cwd?: string; onLine?: (l: string) => void; signal?: AbortSignal } = {}) {
-  return run(process.execPath, [HF_BIN, ...args], { ...opts, env: hfEnv() });
+  const mine = hfQueue.then(() => {
+    if (opts.signal?.aborted) return { code: 1, stdout: "", stderr: "cancelled" } as RunResult;
+    return run(process.execPath, [HF_BIN, ...args], { ...opts, env: hfEnv() });
+  });
+  hfQueue = mine.catch(() => undefined);
+  return mine;
+}
+
+/** Run other headless-Chrome work (the text layout check) in the same one-at-a-time queue as HyperFrames. */
+export function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const mine = hfQueue.then(fn);
+  hfQueue = mine.catch(() => undefined);
+  return mine;
 }
 
 export async function renderComposition(

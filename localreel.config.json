@@ -1,0 +1,84 @@
+{
+  "_readme": "LocalReel's models and tuning, in one place. `defaults` is what a fresh install starts with; the Models and Settings pages save only the user's own changes (data folder settings.json) on top of it. `ai` and `speech` configure the engines themselves. Restart the app after editing.",
+
+  "defaults": {
+    "ollamaUrl": "http://127.0.0.1:11434",
+    "sidecarUrl": "http://127.0.0.1:8765",
+    "aiUrl": "http://127.0.0.1:8766",
+    "roles": {
+      "planner": { "provider": "ollama", "model": "qwen3.5:4b", "temperature": 0.5, "numCtx": 8192, "think": false, "keepAlive": "30m" },
+      "router": { "provider": "ollama", "model": "qwen3.5:4b", "temperature": 0.1, "numCtx": 8192, "think": false, "keepAlive": "30m" },
+      "vision": { "provider": "ollama", "model": "qwen3.5:4b", "temperature": 0.1, "numCtx": 8192, "think": false, "keepAlive": "30m" }
+    },
+    "speech": {
+      "stt": { "provider": "parakeet-onnx", "model": "nemo-parakeet-tdt-0.6b-v3" },
+      "tts": { "provider": "pocket-tts", "voice": "alba", "speed": 1.0, "lang": "en-us" },
+      "verifyNarration": true,
+      "maxWer": 0.2
+    },
+    "render": {
+      "fps": 60,
+      "quality": "standard",
+      "workers": "auto",
+      "gpuEncode": false,
+      "transition": "fade",
+      "transitionSec": 0.6,
+      "music": true,
+      "musicVolume": 0.55,
+      "musicEngine": "procedural",
+      "draftHeight": 540,
+      "prerender": true
+    },
+    "llm": { "maxRetries": 2 },
+    "assistant": { "strictFacts": false }
+  },
+
+  "ai": {
+    "retryTemperature": 0.4,
+    "embedding": { "model": "nomic-embed-text" },
+    "clip": { "model": "MobileCLIP2-S2", "pretrained": "dfndr2b", "threads": 6 },
+    "ocr": { "threads": 6, "maxSide": 640 },
+    "musicgen": { "model": "facebook/musicgen-small", "threads": 10, "guidanceScale": 3.0 }
+  },
+
+  "speech": {
+    "stt": {
+      "parakeet-onnx": {
+        "label": "onnx-asr (Parakeet / Canary / Whisper)",
+        "quantization": "int8",
+        "models": [
+          { "id": "nemo-parakeet-tdt-0.6b-v3", "label": "Parakeet TDT 0.6B v3 (25 EU languages, fastest)" },
+          { "id": "nemo-parakeet-tdt-0.6b-v2", "label": "Parakeet TDT 0.6B v2 (English, very accurate)" },
+          { "id": "nemo-canary-1b-v2", "label": "Canary 1B v2 (multilingual, slower)" },
+          { "id": "whisper-base", "label": "Whisper base (99 languages, baseline)" }
+        ]
+      }
+    },
+    "tts": {
+      "pocket-tts": {
+        "label": "Kyutai Pocket TTS (most natural, CPU)",
+        "threads": "auto",
+        "langs": ["en"],
+        "voices": [
+          ["alba", "Alba - casual, warm (female)"],
+          ["cosette", "Cosette - expressive (female)"],
+          ["caro_davy", "Caro - narrator (female)"],
+          ["eve", "Eve (female)"],
+          ["jane", "Jane (female)"],
+          ["anna", "Anna (female)"],
+          ["mary", "Mary (female)"],
+          ["marius", "Marius (male)"],
+          ["jean", "Jean (male)"],
+          ["george", "George (male)"],
+          ["bill_boerst", "Bill - narrator (male)"]
+        ]
+      },
+      "kokoro-onnx": {
+        "label": "Kokoro 82M",
+        "files": { "model": "kokoro-v1.0.onnx", "voices": "voices-v1.0.bin" },
+        "downloadUrl": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0",
+        "langs": ["en-us", "en-gb", "fr-fr", "es", "it", "pt-br", "hi", "ja", "cmn"]
+      }
+    }
+  }
+}

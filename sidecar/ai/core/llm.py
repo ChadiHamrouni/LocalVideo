@@ -7,7 +7,6 @@ then checked by code, and retried with the *specific* errors when a check fails.
 from __future__ import annotations
 
 import json
-import re
 import time
 from typing import Any, Callable, Sequence
 
@@ -18,19 +17,21 @@ from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
-from ..core import node
-from ..core.jobs import check_cancel, log
+from .. import prompts
+from .config import ai as ai_config
 
-# Ollama reloads a model whenever num_ctx changes, so every call to the same model uses one context
-# size (the largest any role asks for, and at least enough for the agent's tools + history).
-CTX_FLOOR = 8192
+from . import node
+from .helpers.messages import human_message, strip_think
+from .jobs import check_cancel, log
+
+RETRY_TEMPERATURE = float(ai_config()["retryTemperature"])
 
 Check = Callable[[Any], tuple[Any, list[str]]]
 
 
-def chat_model(role: str, settings: dict | None = None) -> BaseChatModel:
+def chat_model(role: str, settings: dict | None = None, temperature: float | None = None) -> BaseChatModel:
     s = settings or node.settings()
-    r = s["roles"][role]
+    r = {**s["roles"][role], **({"temperature": temperature} if temperature is not None else {})}
     if r["provider"] == "openai":
         return ChatOpenAI(
             model=r["model"],
@@ -38,12 +39,13 @@ def chat_model(role: str, settings: dict | None = None) -> BaseChatModel:
             api_key=r.get("apiKey") or "not-needed",
             temperature=r["temperature"],
         )
-    num_ctx = max([CTX_FLOOR] + [x["numCtx"] for x in s["roles"].values() if x["provider"] == "ollama" and x["model"] == r["model"]])
+    # The role's context size is sent as is (Node keeps roles on one model at one size, so Ollama never reloads
+    # between them); 0 sends none, and the Ollama app's own "Context length" setting applies.
     return ChatOllama(
         model=r["model"],
         base_url=s["ollamaUrl"],
         temperature=r["temperature"],
-        num_ctx=num_ctx,
+        num_ctx=r["numCtx"] or None,
         keep_alive=r["keepAlive"],
         reasoning=bool(r.get("think")),
     )
@@ -51,18 +53,6 @@ def chat_model(role: str, settings: dict | None = None) -> BaseChatModel:
 
 def model_name(role: str, settings: dict | None = None) -> str:
     return (settings or node.settings())["roles"][role]["model"]
-
-
-def strip_think(text: str) -> str:
-    return re.sub(r"<think>[\s\S]*?</think>", "", text or "").strip()
-
-
-def _human(prompt: str, images: Sequence[str]) -> HumanMessage:
-    if not images:
-        return HumanMessage(prompt)
-    return HumanMessage(
-        [{"type": "text", "text": prompt}, *({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b}"}} for b in images)]
-    )
 
 
 def structured(
@@ -75,23 +65,29 @@ def structured(
     check: Check | None = None,
     examples: Sequence[tuple[str, Any]] = (),
     images: Sequence[str] = (),
+    temperature: float | None = None,
 ) -> Any:
     """One schema-constrained call. `check(value) -> (value, errors)` repairs and validates; errors are
-    sent back to the model on retry. Returns a dict (or the pydantic model dumped to a dict)."""
+    sent back to the model on retry. `temperature` overrides the role's (e.g. so a model stops repeating
+    itself). Returns a dict (or the pydantic model dumped to a dict)."""
     s = node.settings()
-    model = chat_model(role, s)
+    model = chat_model(role, s, temperature)
     runnable = model.with_structured_output(schema, method="json_schema", include_raw=True)
     messages: list[BaseMessage] = [SystemMessage(system)]
     for u, a in examples:
         messages += [HumanMessage(u), AIMessage(json.dumps(a, ensure_ascii=False))]
-    messages.append(_human(prompt, images))
+    messages.append(human_message(prompt, images))
 
     attempts = int(s["llm"]["maxRetries"]) + 1
     last: list[str] = []
+    # A retry at temperature 0 often repeats the rejected answer token for token (seen: three identical 5k-token
+    # outputs despite the error feedback), so retries sample a little more freely.
+    base = temperature if temperature is not None else float(s["roles"][role].get("temperature", 0))
+    retry_runnable = chat_model(role, s, max(base, RETRY_TEMPERATURE)).with_structured_output(schema, method="json_schema", include_raw=True) if base < RETRY_TEMPERATURE else runnable
     for attempt in range(1, attempts + 1):
         check_cancel()
         t0 = time.time()
-        out = runnable.invoke(messages)
+        out = (runnable if attempt == 1 else retry_runnable).invoke(messages)
         raw: AIMessage = out["raw"]
         tok = (raw.usage_metadata or {}).get("output_tokens")
         log(f"{task} via {model_name(role, s)} attempt {attempt}: {int((time.time() - t0) * 1000)}ms" + (f", {tok} tok" if tok else ""), topic="llm")
@@ -110,5 +106,5 @@ def structured(
             return value
         last = errors
         log(f"{task}: rejected ({'; '.join(errors)}) output: {strip_think(str(raw.content))[:300]}", "warn", topic="llm")
-        messages += [AIMessage(str(raw.content)), HumanMessage("Your answer has these problems:\n- " + "\n- ".join(errors) + "\nReturn the corrected JSON only.")]
+        messages += [AIMessage(str(raw.content)), HumanMessage(prompts.line("retry", errors="\n- ".join(errors)))]
     raise RuntimeError(f"{task}: model output failed validation after {attempts} attempts: {'; '.join(last)}")

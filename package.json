@@ -9,13 +9,17 @@
     "dev": "concurrently -k -n backend,sidecar,ai,ui,app -c blue,magenta,cyan,green,yellow \"npm:dev:backend\" \"npm:dev:sidecar\" \"npm:dev:ai\" \"npm:dev:ui\" \"npm:dev:app\"",
     "dev:web": "concurrently -k -n backend,sidecar,ai,ui -c blue,magenta,cyan,green \"npm:dev:backend\" \"npm:dev:sidecar\" \"npm:dev:ai\" \"npm:dev:ui\"",
     "dev:backend": "tsx watch --clear-screen=false src/backend/server.ts",
-    "dev:sidecar": "cd sidecar && uv run uvicorn app:app --host 127.0.0.1 --port 8765",
-    "dev:ai": "cd sidecar && uv run uvicorn ai.server:app --host 127.0.0.1 --port 8766",
+    "dev:sidecar": "cd sidecar && uv run uvicorn app:speech_app --factory --host 127.0.0.1 --port 8765",
+    "dev:ai": "cd sidecar && uv run uvicorn app:ai_app --factory --host 127.0.0.1 --port 8766",
     "dev:ui": "vite",
     "dev:app": "wait-on tcp:5173 tcp:8790 && electron .",
     "build:ui": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "smoke": "tsx tests/smoke.ts"
+    "test:text-fit": "tsx tests/text-fit.ts",
+    "smoke": "tsx tests/smoke.ts",
+    "pack:prepare": "node scripts/prepare-pack.mjs",
+    "dist": "node scripts/prepare-pack.mjs && electron-builder --win nsis --x64",
+    "test:contrast": "tsx tests/contrast.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.0.0",
@@ -25,6 +29,7 @@
     "fastify": "^5.3.0",
     "ffmpeg-static": "^5.2.0",
     "hyperframes": "^0.9.81",
+    "puppeteer-core": "^25.18.1",
     "zod": "^4.0.0"
   },
   "devDependencies": {
@@ -35,11 +40,80 @@
     "@vitejs/plugin-react": "^5.0.0",
     "concurrently": "^9.0.0",
     "electron": "^39.0.0",
+    "electron-builder": "^26.18.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "sharp": "^0.35.5",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vite": "^7.0.0",
     "wait-on": "^8.0.0"
+  },
+  "build": {
+    "appId": "app.localreel.desktop",
+    "productName": "LocalReel",
+    "copyright": "LocalReel",
+    "directories": {
+      "output": "release"
+    },
+    "asar": false,
+    "files": [
+      "electron/**",
+      "build/backend/**",
+      "build/icon.png",
+      "dist/ui/**",
+      "package.json",
+      "!**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "sidecar",
+        "to": "sidecar",
+        "filter": [
+          "**/*",
+          "!.venv/**",
+          "!tests/**",
+          "!models/**",
+          "!**/__pycache__/**",
+          "!.pytest_cache/**",
+          "!**/.ruff_cache/**",
+          "!.tools/**",
+          "!ai/evals/results/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "build/bin",
+        "to": "bin"
+      },
+      {
+        "from": "build/seed-cache",
+        "to": "seed-cache"
+      },
+      {
+        "from": "localreel.config.json",
+        "to": "localreel.config.json"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LocalReel",
+      "runAfterFinish": true
+    }
   }
 }

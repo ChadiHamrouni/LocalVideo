@@ -8,13 +8,13 @@ import { filmTimeline, transitionInSec, WHOOSH_SEC } from "./compose.js";
 
 /**
  * Trailer sound design, generated with ffmpeg (no sample library, nothing to license) and placed from
- * the edit itself: whooshes on whips, glitches on glitch cuts, impacts on hard hits, a riser into the
- * title and a sub-bass drop under it. Plus each clip's own sound (engine, exhaust) under the music.
+ * the edit itself: whooshes on whips, glitches on glitch cuts, impacts on hard hits and a sub-bass drop under
+ * the title. Plus each clip's own sound under the music. No risers: the rising rocket-like sweep into the title
+ * and mid-film was the same generic sound in every film (removed at the user's request).
  */
 export const SFX = {
   impact: { sec: 1.1, graph: "aevalsrc='0.9*sin(2*PI*(58*t-22*t*t))*exp(-5*t)+0.5*(random(0)*2-1)*exp(-28*t)':s=48000:d=1.1,lowpass=f=5000" },
   boom: { sec: 2.6, graph: "aevalsrc='0.95*sin(2*PI*(72*t-11*t*t))*exp(-1.3*t)+0.25*(random(0)*2-1)*exp(-14*t)':s=48000:d=2.6,lowpass=f=2500" },
-  riser: { sec: 3.0, graph: "aevalsrc='(0.32*sin(2*PI*(180*t+260*t*t))+0.28*(random(0)*2-1))*pow(t/3,2.2)':s=48000:d=3,highpass=f=300,afade=t=out:st=2.94:d=0.06" },
   // Stuttering digital burst: gated noise plus a buzzy square tone, chopped every 40 ms.
   glitch: { sec: 0.32, graph: "aevalsrc='(0.55*(random(0)*2-1)+0.35*(2*gt(sin(2*PI*620*t),0)-1))*lt(mod(t,0.04),0.026)*(1-t/0.32)':s=48000:d=0.32,highpass=f=400" },
 } as const;
@@ -74,12 +74,7 @@ export function sfxCues(p: Project, T: number): AudioCue[] {
       lastImpact = start;
     }
   });
-  // The reveal: a riser into the final title and a sub-bass drop under it.
-  const titleAt = tl[last].start;
-  if (titleAt > SFX.riser.sec) out.push({ file: kit.riser, at: titleAt - SFX.riser.sec, gain: 0.7, dur: SFX.riser.sec });
-  out.push({ file: kit.boom, at: titleAt, gain: 1.0, dur: SFX.boom.sec });
-  // A mid-film lift: riser into the first type shot past a third of the film.
-  const mid = p.scenes.findIndex((s, i) => i > 0 && i < last && s.block === "type" && tl[i].start > tl[last].end / 3);
-  if (mid > 0 && tl[mid].start > SFX.riser.sec) out.push({ file: kit.riser, at: tl[mid].start - SFX.riser.sec, gain: 0.5, dur: SFX.riser.sec });
+  // The reveal: a sub-bass drop under the final title.
+  out.push({ file: kit.boom, at: tl[last].start, gain: 1.0, dur: SFX.boom.sec });
   return out;
 }

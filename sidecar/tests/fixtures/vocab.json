@@ -1,0 +1,95 @@
+{
+    "transitions": {
+        "blur": null,
+        "fade": null,
+        "fade-black": 0.8,
+        "zoom": 0.45,
+        "swoosh": 0.45,
+        "cut": 0.034,
+        "flash": 0.28,
+        "whip-left": 0.26,
+        "whip-right": 0.26,
+        "whip-up": 0.26,
+        "blur-cut": 0.3,
+        "pixel": 0.45,
+        "glitch": 0.22,
+        "circle": 0.5,
+        "radial": 0.45,
+        "wipe": 0.35,
+        "squeeze": 0.35,
+        "cover": 0.35,
+        "diagonal": 0.45,
+        "wind": 0.4,
+        "dissolve": 0.4
+    },
+    "looks": {
+        "clean": {
+            "bpm": 104
+        },
+        "cinematic": {
+            "bpm": 92
+        },
+        "hype": {
+            "bpm": 128
+        },
+        "noir": {
+            "bpm": 84
+        },
+        "dreamy": {
+            "bpm": 88
+        },
+        "retro": {
+            "bpm": 112
+        },
+        "editorial": {
+            "bpm": 96
+        }
+    },
+    "cameras": [
+        "dolly-in",
+        "dolly-out",
+        "crash-zoom",
+        "whip-in",
+        "orbit",
+        "dutch",
+        "handheld",
+        "rack-focus",
+        "truck-left",
+        "truck-right",
+        "crane-up",
+        "speed-ramp",
+        "push-through"
+    ],
+    "textStyles": [
+        "none",
+        "slam",
+        "lower",
+        "corner",
+        "outline",
+        "split"
+    ],
+    "typeStyles": [
+        "slam",
+        "stack",
+        "mask",
+        "outline",
+        "marquee",
+        "glitch",
+        "title"
+    ],
+    "frames": [
+        "full",
+        "browser",
+        "laptop",
+        "phone",
+        "card",
+        "split",
+        "mask"
+    ],
+    "collageLayouts": [
+        "split",
+        "triptych",
+        "mosaic",
+        "layers"
+    ]
+}

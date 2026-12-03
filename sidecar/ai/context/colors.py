@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from .helpers.color import mix
+
 COLOR_PRESETS = {
     "cyan": "#22d3ee", "teal": "#2dd4bf", "sky": "#38bdf8", "blue": "#3b82f6", "indigo": "#6366f1", "purple": "#a855f7",
     "pink": "#ec4899", "rose": "#f43f5e", "red": "#ef4444", "orange": "#f97316", "amber": "#f59e0b", "yellow": "#eab308",
@@ -11,14 +13,27 @@ COLOR_PRESETS = {
 }
 
 
-def _mix(a: str, b: str, t: float) -> str:
-    x = [int(a[i : i + 2], 16) for i in (1, 3, 5)]
-    y = [int(b[i : i + 2], 16) for i in (1, 3, 5)]
-    return "#" + "".join(f"{round(u + (v - u) * t):02x}" for u, v in zip(x, y))
+# What each color suggests, so a model can match a subject to a color instead of defaulting to blue.
+COLOR_MOODS = {
+    "red": "passion, urgency, speed, sport", "orange": "energy, warmth, fun, food, sunsets", "amber": "warm light, autumn, honey, coffee",
+    "yellow": "joy, sunshine, optimism, kids", "lime": "fresh, zesty, playful", "green": "nature, growth, health, money",
+    "emerald": "luxury, plants, calm nature", "teal": "calm, wellness, the sea", "mint": "fresh, clean, gentle",
+    "cyan": "tech, digital, futuristic", "sky": "open air, travel, daylight", "blue": "trust, finance, corporate",
+    "indigo": "night, depth, focus, science", "purple": "creativity, magic, music", "pink": "playful, beauty, candy",
+    "rose": "romance, fashion, flowers", "gold": "premium, craft, heritage, awards",
+}
 
 
-def theme_from_color(value: str) -> dict | None:
-    """A full, legible dark theme from one brand color: tinted near-black surfaces, light accent, soft muted text."""
+def theme_from_color(value: str, design: str | None = None) -> dict | None:
+    """A full, legible theme from one brand color. With a design preset (context/designs.py) the palette follows
+    the preset (light or dark, complementary/triadic/... accent); without, a dark theme in the color's own hue."""
+    if design:
+        base = theme_from_color(value)
+        if not base:
+            return None
+        from .designs import palette
+
+        return {**palette(base["primary"], design), "design": design}
     v = value.strip().lower()
     hexv = COLOR_PRESETS.get(v)
     if not hexv:
@@ -28,10 +43,10 @@ def theme_from_color(value: str) -> dict | None:
         return None
     return {
         "primary": hexv,
-        "accent": _mix(hexv, "#ffffff", 0.55),
-        "background": _mix(hexv, "#000000", 0.95),
-        "surface": _mix(hexv, "#000000", 0.86),
-        "muted": _mix(hexv, "#e5e7eb", 0.78),
+        "accent": mix(hexv, "#ffffff", 0.55),
+        "background": mix(hexv, "#000000", 0.95),
+        "surface": mix(hexv, "#000000", 0.86),
+        "muted": mix(hexv, "#e5e7eb", 0.78),
         "text": "#f5f7fa",
     }
 

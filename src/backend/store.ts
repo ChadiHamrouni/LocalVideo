@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { PROJECTS_DIR, projectDir } from "./paths.js";
 import { Brief, Project, Theme, type Aspect } from "./model.js";
 import { emit } from "./events.js";
+import { BLOCK_MAP } from "./catalog/blocks.js";
 
 export const newId = (n = 8) => crypto.randomBytes(n).toString("base64url").replace(/[-_]/g, "x").slice(0, n);
 
@@ -20,7 +21,20 @@ export function getProject(id: string): Project | null {
   if (!/^[a-zA-Z0-9]+$/.test(id)) return null;
   const f = path.join(projectDir(id), "project.json");
   if (!fs.existsSync(f)) return null;
-  return Project.parse(JSON.parse(fs.readFileSync(f, "utf8")));
+  return retireBlocks(Project.parse(JSON.parse(fs.readFileSync(f, "utf8"))));
+}
+
+/** A scene whose template was removed from the catalog shows its beat as a statement (saved on the next edit). */
+function retireBlocks(p: Project): Project {
+  for (const s of p.scenes) {
+    if (BLOCK_MAP.has(s.block)) continue;
+    let text = s.message.trim() || p.brief.product;
+    if (text.length > 90) text = text.slice(0, text.lastIndexOf(" ", 89) > 40 ? text.lastIndexOf(" ", 89) : 89).replace(/[,;:]$/, "");
+    const longest = text.split(/\s+/).sort((a, b) => b.length - a.length)[0].replace(/[.,!?;:]+$/, "").slice(0, 30);
+    s.block = "statement";
+    s.props = { text, emphasis: longest };
+  }
+  return p;
 }
 
 export function mustGetProject(id: string): Project {

@@ -34,7 +34,6 @@ export const api = {
   settings: () => req<{ settings: Settings; roles: Array<{ id: string; label: string; help: string; needs: string[] }> }>("GET", "/api/settings"),
   saveSettings: (patch: unknown) => req<{ settings: Settings }>("PUT", "/api/settings", patch),
   models: () => req<{ ollama: OllamaModel[]; speech: any }>("GET", "/api/models"),
-  testRole: (role: string) => req<{ ms: number; output: unknown; model: string }>("POST", "/api/models/test", { role }),
   catalog: () => req<CatalogBlock[]>("GET", "/api/catalog"),
 
   projects: () => req<Project[]>("GET", "/api/projects"),

@@ -1,0 +1,621 @@
+{
+ "_fields": "Per template: what models read (name, description, purposes, kind, shows, fields, example) and how code treats it: media_category (it shows only the user's media of this category), icon_of_thing (its icon is one thing the video is about: offered only when such an icon fits the beat), figures (fields holding figures that must come from the facts when strict facts is on), fallback (simple and always fillable: used when a scene's chosen visual fails).",
+ "kinds": {
+  "headline": "big words: a title, slogan or one bold statement in kinetic type",
+  "list": "several short points side by side or one after another (features, benefits, steps without arrows)",
+  "number": "one or a few big numbers or stats counting up",
+  "chart": "a chart or graph of data (bars, lines, comparison of values)",
+  "flow": "a process or system: boxes and arrows, steps in order, a pipeline or a timeline",
+  "ui": "a product interface: an app or website screen, a device mock-up, a chat, a code editor",
+  "media": "the user's own photos or video clips shown big (gallery, collage, full-screen shots)",
+  "social": "people and trust: a testimonial, quote, reviews, ratings, avatars or customer logos",
+  "logo": "a brand moment: a logo reveal, title card or closing call to action",
+  "object": "an object or scene drawn in motion: a 3D product, orbiting shapes, an illustration",
+  "effect": "an abstract motion effect or transition with a few words"
+ },
+ "templates": {
+  "shot": {
+   "name": "Cinematic shot",
+   "description": "A full-screen photo or video clip with a strong camera move (crash zoom, whip, orbit, handheld...) and optional bold text. The building block of fast, music-cut edits.",
+   "purposes": [
+    "hook",
+    "problem",
+    "reveal",
+    "feature",
+    "demo",
+    "proof",
+    "point",
+    "example",
+    "recap",
+    "setup",
+    "turn",
+    "ending",
+    "step",
+    "result",
+    "cta"
+   ],
+   "kind": "media",
+   "shows": "the user's photo or clip full screen with a camera move",
+   "fields": {
+    "asset": "image or video asset id",
+    "camera": "camera move",
+    "text": "on-screen words (0-6 words), may be empty",
+    "textStyle": "how the text appears",
+    "focus": "which part of the image to keep in frame",
+    "start": "for video clips: seconds into the clip to start from",
+    "speed": "for video clips: slow motion, real time or sped up",
+    "frame": "full screen, or inside a frame: browser/laptop (screenshots), phone, card, split (two pictures), mask (circle reveal)",
+    "asset2": "second picture, for the split frame"
+   },
+   "example": {
+    "subject": "Northline Skis",
+    "about": "a ski maker's new lightweight touring ski",
+    "message": "Open on the skis in motion",
+    "props": {
+     "asset": "asset_example",
+     "camera": "crash-zoom",
+     "text": "Built different.",
+     "textStyle": "slam",
+     "focus": "center",
+     "start": 0,
+     "speed": "normal",
+     "frame": "full",
+     "asset2": ""
+    },
+    "narration": ""
+   }
+  },
+  "type": {
+   "name": "Kinetic type",
+   "description": "Full-screen animated typography (word slams, stacked lines, image-filled letters, marquee rows, glitch). For punchy lines between shots.",
+   "purposes": [
+    "hook",
+    "problem",
+    "reveal",
+    "feature",
+    "demo",
+    "proof",
+    "point",
+    "example",
+    "recap",
+    "setup",
+    "turn",
+    "ending",
+    "step",
+    "result",
+    "cta"
+   ],
+   "kind": "headline",
+   "shows": "full-screen kinetic typography (slam, stack, mask, marquee)",
+   "fields": {
+    "text": "2-6 punchy words",
+    "style": "typography animation",
+    "asset": "image asset id used as backdrop or letter fill, or \"none\""
+   },
+   "example": {
+    "subject": "Northline Skis",
+    "about": "a ski maker's new lightweight touring ski",
+    "message": "A punchy line between shots",
+    "props": {
+     "text": "Zero to everything",
+     "style": "slam",
+     "asset": "none"
+    },
+    "narration": ""
+   }
+  },
+  "collage": {
+   "name": "Collage",
+   "description": "2-4 photos or clips at once (split screen, triptych, mosaic or layered cards) with staggered reveals and independent camera moves.",
+   "purposes": [
+    "reveal",
+    "feature",
+    "demo",
+    "proof",
+    "setup",
+    "example",
+    "ending"
+   ],
+   "kind": "media",
+   "shows": "several of the user's photos arranged as a moving collage",
+   "fields": {
+    "assets": "2-4 image or video asset ids",
+    "layout": "arrangement",
+    "text": "short line over the collage, may be empty"
+   },
+   "example": {
+    "subject": "Northline Skis",
+    "about": "a ski maker's new lightweight touring ski",
+    "message": "Show several angles at once",
+    "props": {
+     "assets": [
+      "asset_a",
+      "asset_b",
+      "asset_c"
+     ],
+     "layout": "triptych",
+     "text": "Every angle"
+    },
+    "narration": ""
+   }
+  },
+  "symbol": {
+   "icon_of_thing": true,
+   "name": "Symbol",
+   "description": "One big line icon of the subject drawing itself on, glowing in the brand color, with an optional short line under it. Shows a thing the video is about (a loaf of bread, a running shoe, a water drop, a game controller) when there is no photo of it.",
+   "purposes": [
+    "hook",
+    "setup",
+    "feature",
+    "point",
+    "example",
+    "step",
+    "result",
+    "reveal",
+    "turn",
+    "ending"
+   ],
+   "kind": "object",
+   "shows": "one big icon of the subject drawn on in glowing lines, with a short caption",
+   "fields": {
+    "icon": "the icon that pictures what this beat is about: a concrete thing, not a mood",
+    "text": "0-4 words naming it, or empty"
+   },
+   "example": {
+    "subject": "Northline Skis",
+    "about": "a ski maker's new lightweight touring ski",
+    "message": "Built for the climb up the mountain",
+    "props": {
+     "icon": "mountain-snow",
+     "text": "Made for the climb"
+    },
+    "narration": "Every ascent starts with a ski light enough to carry you up."
+   }
+  },
+  "kinetic-title": {
+   "fallback": true,
+   "name": "Kinetic title",
+   "description": "Huge headline that builds word by word, with optional small label above and subline below.",
+   "purposes": [
+    "hook",
+    "reveal",
+    "point",
+    "setup",
+    "ending",
+    "result"
+   ],
+   "kind": "headline",
+   "shows": "a large headline with a small kicker line above it",
+   "fields": {
+    "eyebrow": "tiny uppercase label above the headline, may be empty",
+    "headline": "punchy headline, max 7 words (max 56 chars)",
+    "subline": "one supporting sentence, may be empty"
+   },
+   "example": {
+    "subject": "Tidewater Aquarium",
+    "about": "a city aquarium opening a new deep-sea gallery this spring",
+    "message": "Introduce the new deep-sea gallery",
+    "props": {
+     "eyebrow": "Opening this spring",
+     "headline": "Meet the deep sea",
+     "subline": "A new gallery for creatures that live where light never reaches."
+    },
+    "narration": "This spring, the aquarium opens a gallery for animals that live where sunlight never reaches."
+   }
+  },
+  "statement": {
+   "fallback": true,
+   "name": "Big statement",
+   "description": "One bold sentence with one key phrase highlighted. Good for a problem, a claim or a turning point.",
+   "purposes": [
+    "hook",
+    "problem",
+    "proof",
+    "reveal",
+    "point",
+    "turn",
+    "recap",
+    "ending"
+   ],
+   "kind": "headline",
+   "shows": "one bold sentence, words lighting up in turn",
+   "fields": {
+    "text": "one bold sentence (max 90 chars)",
+    "emphasis": "exact phrase copied from text to highlight (max 30 chars)"
+   },
+   "example": {
+    "subject": "Why leaves change color",
+    "about": "an explainer on why leaves turn yellow and red in autumn",
+    "message": "The yellow was in the leaf all along",
+    "props": {
+     "text": "The yellow was there all summer.",
+     "emphasis": "there all summer"
+    },
+    "narration": "Here is the surprise: the yellow in an autumn leaf is not new. It was hiding under the green."
+   }
+  },
+  "feature-grid": {
+   "name": "Feature grid",
+   "description": "Title plus 2-4 cards, each with a line icon, short label and one-line detail.",
+   "purposes": [
+    "feature",
+    "reveal",
+    "point",
+    "recap"
+   ],
+   "kind": "list",
+   "shows": "2-4 cards in a row, each with an icon, a title and a line, lighting up in turn",
+   "fields": {
+    "title": "section title (max 48 chars)",
+    "features[].icon": "the icon that pictures this feature: a concrete thing it is about",
+    "features[].label": "2-4 word label (max 24 chars)",
+    "features[].detail": "one short line (max 64 chars)"
+   },
+   "example": {
+    "subject": "Trailmate",
+    "about": "a hiking app for planning day hikes that works offline",
+    "message": "Show the three things it does on the trail",
+    "props": {
+     "title": "Built for the trail",
+     "features": [
+      {
+       "icon": "globe",
+       "label": "Offline maps",
+       "detail": "Every trail, even with no signal"
+      },
+      {
+       "icon": "clock",
+       "label": "Honest timing",
+       "detail": "Hike times from your own pace"
+      },
+      {
+       "icon": "shield",
+       "label": "Safety check-in",
+       "detail": "A friend is alerted if you're late"
+      }
+     ]
+    },
+    "narration": "Maps that work without signal, hike times from your own pace, and a friend alerted if you run late."
+   }
+  },
+  "screenshot-showcase": {
+   "name": "Product shot",
+   "description": "A product screenshot in a sleek window frame with a slow camera move and a title. Use when a screenshot asset fits.",
+   "purposes": [
+    "reveal",
+    "feature",
+    "demo",
+    "step",
+    "example",
+    "result"
+   ],
+   "kind": "ui",
+   "shows": "the user's screenshot in a floating browser/device frame",
+   "fields": {
+    "title": "title shown with the shot (max 48 chars)",
+    "caption": "one short supporting line, may be empty",
+    "asset": "asset id from the asset list, or \"none\"",
+    "motion": "camera move"
+   },
+   "example": {
+    "subject": "Ledgerly",
+    "about": "bookkeeping software for small shops",
+    "message": "Show the monthly report screen",
+    "props": {
+     "title": "Your month, on one page",
+     "caption": "Sales, costs and taxes side by side",
+     "asset": "none",
+     "motion": "pan-up"
+    },
+    "narration": "At the end of the month, one page shows what came in, what went out, and what you owe."
+   }
+  },
+  "photo": {
+   "media_category": "photo",
+   "name": "Photo",
+   "description": "A full-screen photo with a cinematic camera move and a headline over it. Use when a photo asset fits the beat.",
+   "purposes": [
+    "hook",
+    "problem",
+    "reveal",
+    "feature",
+    "proof",
+    "setup",
+    "turn",
+    "ending",
+    "example"
+   ],
+   "kind": "media",
+   "shows": "one of the user's photos large, with a caption card",
+   "fields": {
+    "title": "headline shown over the photo (max 56 chars)",
+    "caption": "one short supporting line, may be empty",
+    "asset": "image asset id from the asset list",
+    "motion": "camera move: push-in/pull-out/pans are calm; rush-in, tilt-up and orbit are dynamic"
+   },
+   "example": {
+    "subject": "Harbor Bakery",
+    "about": "a neighborhood bakery that bakes through the night",
+    "message": "The bread is baked while the city sleeps",
+    "props": {
+     "title": "Baked while the city sleeps.",
+     "caption": "Every loaf is out of the oven before six",
+     "asset": "asset_example",
+     "motion": "push-in"
+    },
+    "narration": "While the city sleeps, the ovens are already on, and every loaf is out before six."
+   }
+  },
+  "app-demo": {
+   "name": "App demo (camera)",
+   "description": "A real screen recording or screenshot of the product with smooth camera zooms into key areas. Best for demos.",
+   "purposes": [
+    "demo",
+    "feature",
+    "reveal",
+    "step",
+    "result"
+   ],
+   "kind": "ui",
+   "shows": "the user's app screens with a cursor clicking through them",
+   "fields": {
+    "title": "short caption above the window, may be empty",
+    "asset": "video or image asset id",
+    "mediaStart": "seconds into the recording to start from",
+    "speed": "playback speed of the recording, 1 = real time",
+    "shots[].at": "seconds into the scene when the camera starts moving here",
+    "shots[].x": "focus point, 0 = left edge, 1 = right edge",
+    "shots[].y": "focus point, 0 = top, 1 = bottom",
+    "shots[].zoom": "1 = whole screen, 2 = twice as close"
+   },
+   "example": {
+    "subject": "Ledgerly",
+    "about": "bookkeeping software for small shops",
+    "message": "Show an invoice being sent in the app",
+    "props": {
+     "title": "Send an invoice in seconds",
+     "asset": "asset_demo",
+     "mediaStart": 0,
+     "speed": 1,
+     "shots": [
+      {
+       "at": 0,
+       "x": 0.5,
+       "y": 0.5,
+       "zoom": 1
+      },
+      {
+       "at": 1.5,
+       "x": 0.35,
+       "y": 0.2,
+       "zoom": 1.8
+      },
+      {
+       "at": 3.5,
+       "x": 0.6,
+       "y": 0.6,
+       "zoom": 1.4
+      }
+     ]
+    },
+    "narration": "Pick a customer, add the items, and the invoice is on its way."
+   }
+  },
+  "stat-counter": {
+   "figures": ["stats[].value"],
+   "name": "Stat counter",
+   "description": "1-3 big numbers that count up, each with a short label. Only for numbers stated in the brief.",
+   "purposes": [
+    "proof",
+    "hook",
+    "problem",
+    "point",
+    "example"
+   ],
+   "kind": "number",
+   "shows": "1-3 big numbers counting up with labels",
+   "fields": {
+    "title": "optional title, may be empty",
+    "stats[].value": "the number",
+    "stats[].prefix": "e.g. \"$\" or empty",
+    "stats[].suffix": "e.g. \"x\", \"%\", \"ms\", \"k+\" or empty",
+    "stats[].label": "what the number means (max 30 chars)"
+   },
+   "example": {
+    "subject": "Riverside Bike Share",
+    "about": "a city bike-share program after its first year; 120 stations, 40,000 rides",
+    "message": "Show how far the first year went",
+    "props": {
+     "title": "Year one",
+     "stats": [
+      {
+       "value": 120,
+       "prefix": "",
+       "suffix": "",
+       "label": "stations across the city"
+      },
+      {
+       "value": 40,
+       "prefix": "",
+       "suffix": "k",
+       "label": "rides in twelve months"
+      }
+     ]
+    },
+    "narration": "In its first year, a hundred and twenty stations carried forty thousand rides."
+   }
+  },
+  "flow-diagram": {
+   "name": "Flow diagram",
+   "description": "2-5 process steps with icons that light up in order along a flowing connector. Use for how-it-works or pipelines.",
+   "purposes": [
+    "feature",
+    "demo",
+    "point",
+    "step",
+    "recap"
+   ],
+   "kind": "flow",
+   "shows": "3-5 step cards joined by arrows, a pulse travelling along them",
+   "fields": {
+    "title": "diagram title (max 48 chars)",
+    "steps[].icon": "the icon that pictures this step: a concrete thing it is about",
+    "steps[].label": "1-2 word step name (max 18 chars)",
+    "steps[].detail": "tiny caption, may be empty"
+   },
+   "example": {
+    "subject": "Making a podcast episode",
+    "about": "a tutorial on producing a podcast episode from recording to release",
+    "message": "Walk through the four stages of an episode",
+    "props": {
+     "title": "From mic to feed",
+     "steps": [
+      {
+       "icon": "mic",
+       "label": "Record",
+       "detail": "the whole conversation"
+      },
+      {
+       "icon": "sliders",
+       "label": "Edit",
+       "detail": "cut it to the best parts"
+      },
+      {
+       "icon": "waveform",
+       "label": "Mix",
+       "detail": "even out the voices"
+      },
+      {
+       "icon": "globe",
+       "label": "Publish",
+       "detail": "every app at once"
+      }
+     ]
+    },
+    "narration": "Record the conversation, cut it down, balance the voices, and publish it everywhere at once."
+   }
+  },
+  "code-snippet": {
+   "name": "Code snippet",
+   "description": "An editor window where a short code sample types itself in. Use only when the brief has real code, an API, a CLI or config to show.",
+   "purposes": [
+    "demo",
+    "feature",
+    "step",
+    "example"
+   ],
+   "kind": "ui",
+   "shows": "a code editor typing a short snippet",
+   "fields": {
+    "title": "title above the editor (max 48 chars)",
+    "filename": "file name shown in the tab, e.g. main.py or terminal (max 28 chars)",
+    "code": "2-10 short lines of real-looking code, use \\n for newlines"
+   },
+   "example": {
+    "subject": "Skyfetch",
+    "about": "a weather data API for developers",
+    "message": "Show how little code a forecast takes",
+    "props": {
+     "title": "Three lines to a forecast",
+     "filename": "forecast.py",
+     "code": "import skyfetch\n\nday = skyfetch.daily(\"Lisbon\")\nprint(day.high, day.rain)"
+    },
+    "narration": "Ask for a city, and the forecast comes back as plain numbers you can use."
+   }
+  },
+  "quote": {
+   "name": "Quote",
+   "description": "A real testimonial copied from the brief, with author and role. Never invent one.",
+   "purposes": [],
+   "kind": "social",
+   "shows": "a quotation in large type with its author",
+   "fields": {
+    "quote": "the quote, no quotation marks (max 140 chars)",
+    "author": "person's name (max 36 chars)",
+    "role": "role and company, may be empty"
+   },
+   "example": {
+    "message": "A real customer quote from the brief",
+    "props": {
+     "quote": "Paste the customer's exact words here.",
+     "author": "Customer name",
+     "role": "Role, company"
+    },
+    "narration": "Read the real quote, attributed to its author."
+   }
+  },
+  "cta-outro": {
+   "name": "Call to action",
+   "description": "Closing card: product name, tagline, and the URL/button only if the brief gives them.",
+   "purposes": [
+    "cta",
+    "ending"
+   ],
+   "kind": "logo",
+   "shows": "the product name with a call to action and a link",
+   "fields": {
+    "product": "product name (max 28 chars)",
+    "tagline": "closing tagline (max 64 chars)",
+    "url": "website or repo, may be empty",
+    "button": "button text like \"Get started\", may be empty"
+   },
+   "example": {
+    "subject": "Trailmate",
+    "about": "a hiking app for planning day hikes that works offline",
+    "message": "Close on the name and the promise",
+    "props": {
+     "product": "Trailmate",
+     "tagline": "Plan the hike. Leave the signal behind.",
+     "url": "",
+     "button": ""
+    },
+    "narration": "Trailmate. Plan the hike, then leave the signal behind."
+   }
+  },
+  "chart": {
+   "name": "Chart",
+   "description": "An animated bar chart (bars grow, values count up) or line chart (the line draws itself) for 2-8 numbers from the brief.",
+   "purposes": [
+    "proof",
+    "feature",
+    "problem",
+    "point",
+    "example"
+   ],
+   "kind": "chart",
+   "shows": "an animated bar or line chart of the given numbers",
+   "fields": {
+    "kind": "bar for comparing categories, line for a trend over time",
+    "title": "chart title, may be empty",
+    "labels": "one label per value",
+    "values": "the numbers, same order as labels",
+    "unit": "suffix after each value, e.g. \"%\", \"s\", \"k\" (may be empty)",
+    "highlight": "index of the value to emphasize, or -1"
+   },
+   "example": {
+    "subject": "Why leaves change color",
+    "about": "an explainer on why leaves turn yellow and red in autumn; daylight falls from 15 hours in June to 9 in December",
+    "message": "Shorter days are the signal",
+    "props": {
+     "kind": "line",
+     "title": "Hours of daylight",
+     "labels": [
+      "Jun",
+      "Aug",
+      "Oct",
+      "Dec"
+     ],
+     "values": [
+      15,
+      14,
+      11,
+      9
+     ],
+     "unit": "h",
+     "highlight": 2
+    },
+    "narration": "As autumn comes the days get shorter, and the tree stops making green."
+   }
+  }
+ }
+}

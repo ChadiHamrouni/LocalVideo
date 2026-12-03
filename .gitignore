@@ -2,7 +2,6 @@
 node_modules/
 .venv/
 sidecar/.venv/
-sidecar/animator/.venv/
 __pycache__/
 *.pyc
 *.egg-info/
@@ -21,13 +20,12 @@ release/
 out/
 *.tsbuildinfo
 
-# App data: projects, renders, caches and settings.json (holds API keys such as Tavily's)
+# App data: projects, renders, caches and settings.json
 data/
 data-demo/
 
 # Downloaded models and tools (fetched or linked on first run)
 sidecar/models/
-sidecar/.tools/
 .cache/
 
 # Model weights, wherever they land (hundreds of MB; downloaded on first run, never committed)
@@ -37,9 +35,6 @@ sidecar/.tools/
 *.ckpt
 *.pt
 *.pth
-
-# Manim's LaTeX/SVG cache (written next to the worker on first equation)
-sidecar/animator/media/
 
 # Rendered and recorded media (demo films, screen recordings, narration, test clips): publish them
 # as release assets or links, not in the repo
@@ -51,8 +46,11 @@ sidecar/animator/media/
 *.mp3
 demo-recording/
 
-# Local developer scripts (recordings, screenshots, one-off checks)
-scripts/
+# Local developer scripts (recordings, screenshots, one-off checks), except the ones the build uses
+scripts/*
+!scripts/prepare-pack.mjs
+!scripts/item-looks.mts
+!scripts/build-icons.mjs
 
 # AI assistant config and notes (local only)
 .claude/
@@ -74,3 +72,6 @@ desktop.ini
 
 # Eval results (local runs)
 sidecar/ai/evals/results/
+
+# packaging staging (backend bundle, uv, seed caches)
+build/

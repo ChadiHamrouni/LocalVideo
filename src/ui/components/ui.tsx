@@ -116,7 +116,9 @@ export function Select<T extends string | number>({
         </span>
       </button>
       {open && (
-        <div className={`select-pop${up ? " up" : ""}`} role="listbox" id={id}>
+        // preventDefault: a Select usually sits in a Field (<label>), and a label passes clicks on its contents to its
+        // control (this Select's button), which reopened the menu right after a choice.
+        <div className={`select-pop${up ? " up" : ""}`} role="listbox" id={id} onClick={(e) => e.preventDefault()}>
           {options.map((o, i) => {
             const head = o.group && o.group !== lastGroup ? <div className="select-group">{o.group}</div> : null;
             lastGroup = o.group;

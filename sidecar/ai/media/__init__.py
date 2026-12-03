@@ -1,1 +1,1 @@
-"""Seeing and sourcing media: CLIP scoring, vision checks, footage, photos, web search, music generation."""
+"""Media: CLIP (matching and frame probes), OCR, frame review, vision captions, speech engines (STT/TTS), the music composer and MusicGen."""

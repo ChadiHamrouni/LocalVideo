@@ -45,13 +45,13 @@ export function SettingsPage() {
         <div className="sec-body">
           <Switch checked={r.music} onChange={(v) => save({ render: { music: v } })} label="Generated soundtrack" hint="Composed to the story and ducked automatically under the voice." />
           {r.music && (
-            <Field label="Film soundtracks" hint="MusicGen composes an original track for each film on your CPU (a few minutes); the shots are cut to its beats.">
+            <Field label="Soundtrack engine" hint="The built-in composer writes the music in code, on the film's tempo, so every cut lands on the beat. MusicGen (experimental) generates audio with an AI model on your CPU and takes minutes.">
               <Segmented
                 value={r.musicEngine}
                 onChange={(v) => save({ render: { musicEngine: v } })}
                 options={[
-                  { value: "musicgen", label: "MusicGen" },
                   { value: "procedural", label: "Built-in composer" },
+                  { value: "musicgen", label: "MusicGen (experimental)" },
                 ]}
               />
             </Field>
@@ -97,43 +97,6 @@ export function SettingsPage() {
             />
           </Field>
           <Switch checked={r.gpuEncode} onChange={(v) => save({ render: { gpuEncode: v } })} label="GPU encoding" hint="NVENC, AMF or QSV. Faster exports on supported graphics cards." />
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <div className="sec-title">
-          <h3>Assistant</h3>
-        </div>
-        <div className="sec-body">
-          <Switch
-            checked={settings.assistant.webSearch}
-            onChange={(v) => save({ assistant: { webSearch: v } })}
-            label="Web search"
-            hint="Lets the assistant look things up and find openly licensed photos (Openverse). Only search words and image downloads leave this computer; your project stays here."
-          />
-          {settings.assistant.webSearch && (
-            <Field
-              label="Tavily API key"
-              hint={
-                <>
-                  Recommended: reliable search built for AI agents, free for 1,000 searches a month at{" "}
-                  <a href="https://tavily.com" target="_blank" rel="noreferrer">
-                    tavily.com
-                  </a>
-                  . Without a key, searches go to public engines (Bing, Google, DuckDuckGo), which often block automated queries.
-                </>
-              }
-            >
-              <input
-                className="input mono"
-                type="password"
-                autoComplete="off"
-                placeholder="tvly-..."
-                defaultValue={settings.assistant.tavilyApiKey}
-                onBlur={(e) => e.target.value !== settings.assistant.tavilyApiKey && save({ assistant: { tavilyApiKey: e.target.value.trim() } })}
-              />
-            </Field>
-          )}
         </div>
       </section>
 

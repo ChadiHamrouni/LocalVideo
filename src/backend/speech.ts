@@ -45,8 +45,8 @@ export const speech = {
     const t = { ...loadSettings().speech.tts, ...(narrator ?? {}) };
     return call<TtsResult>("/tts", { text: forSpeech(text), out_path: outPath, provider: t.provider, voice: t.voice, speed: t.speed, lang: t.lang }, signal);
   },
-  music(outPath: string, duration: number, cues: Array<{ t: number; kind: string }>, signal?: AbortSignal, bpm = 104) {
-    return call<{ path: string; duration: number; ms: number }>("/music", { out_path: outPath, duration, cues, bpm }, signal);
+  music(outPath: string, duration: number, cues: Array<{ t: number; kind: string }>, signal?: AbortSignal, bpm = 104, style = "clean", track = 0) {
+    return call<{ path: string; duration: number; ms: number }>("/music", { out_path: outPath, duration, cues, bpm, style, track }, signal);
   },
   stt(path: string, signal?: AbortSignal) {
     const s = loadSettings().speech.stt;
@@ -67,7 +67,7 @@ function numWords(n: number): string {
 
 export function normalizeForWer(s: string): string[] {
   return s
-    .replace(/([a-z])([A-Z])/g, "$1 $2") // "LocalReel" is heard as "Local Reel"
+    .replace(/([a-z])([A-Z])/g, "$1 $2") // CamelCase names are read as two words
     .toLowerCase()
     .replace(/(\d),(\d)/g, "$1$2")
     .replace(/\d+/g, (m) => ` ${numWords(Number(m))} `)
