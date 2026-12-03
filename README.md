@@ -43,7 +43,7 @@ npm run dev:web    # same without Electron (http://localhost:5173)
 npm run dist       # Windows installer -> release/
 ```
 
-Tests: `cd sidecar; uv run pytest` (no models needed) and `npm run smoke` (end to end, against running services).
+Tests: `cd sidecar; uv run pytest` (no models needed) and `npm run smoke` (end to end, against running services). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Process | Code | Does |
 |---|---|---|
@@ -67,4 +67,8 @@ Every model name and tuning value is in `localreel.config.json` (the installed a
 
 ## Credits
 
-Rendering by [HyperFrames](https://github.com/heygen-com/hyperframes). Icons by [Lucide](https://lucide.dev) (ISC; some from Feather, MIT), bundled in `src/backend/catalog/icon-set.json`.
+Rendering by [HyperFrames](https://github.com/heygen-com/hyperframes). Icons by [Lucide](https://lucide.dev) (ISC; some from Feather, MIT), bundled in `src/backend/catalog/icon-set.json`. Video and audio encoding by [FFmpeg](https://ffmpeg.org) (GPL-3.0, bundled through `ffmpeg-static` and run as a separate program).
+
+## License
+
+[MIT](LICENSE)
